@@ -78,3 +78,55 @@ test('long drive keeps car inside barriers, traffic finite and near the driver',
   }
   assert.ok(p.distance>5000&&bumps>0)
 });
+
+test('a short tap and a sustained bend have distinct responses at 120 km/h',()=>{
+  const u=120/3.6;
+  for(const sign of [-1,1]){
+    const p=new Car();p.u=u;p.gear=2;
+    // Isolate steady cornering from barriers and the effects of deceleration.
+    p.resolveWall=()=>{};
+    for(let i=0;i<240;i++){run(p,STEP,sign);p.u=u}
+    const radius=sign*p.u/p.r;
+    assert.ok(radius>126&&radius<152);
+    run(p,.15,-sign);
+    assert.ok(sign*p.steer<0&&sign*p.r>0); // wheel leads body
+    run(p,.22,-sign);assert.ok(sign*p.r<0);
+    p.reset(0);p.u=u;run(p,.15,sign);run(p,.85);
+    assert.ok(sign*p.x>.06&&sign*p.x<.4&&p.steer===0);
+  }
+});
+test('the tight bend near z=1200 can be taken without hitting a barrier',()=>{
+  for(const gas of [0,1]){
+    const p=new Car();p.reset(1150);p.u=120/3.6;p.gear=2;
+    assert.equal(p.curveAssist,false);
+    for(let i=0;i<600&&p.z<1260;i++){
+      run(p,STEP,1,gas);
+      assert.equal(p.impact,0);
+      assert.ok(Math.abs(road.offset(p.x,p.z))<4);
+    }
+    assert.ok(p.z>=1260);
+  }
+});
+test('signed curvature matches heading change per metre of road',()=>{
+  for(let z=-500;z<4700;z+=17){
+    const numeric=(road.dir(z+.01)-road.dir(z-.01))/(.02*road.scale(z));
+    assert.ok(Math.abs(road.curvature(z)-numeric)<1e-9);
+  }
+  assert.ok(road.bendSpeed(990)>road.bendSpeed(1140));
+  assert.ok(road.bendSpeed(1140)>road.bendSpeed(1200));
+});
+test('optional curve braking acts ahead of the bend and leaves steering alone',()=>{
+  for(const assist of [false,true]){
+    const p=new Car();p.curveAssist=assist;p.reset(970);
+    p.u=160/3.6;p.gear=3;p.resolveWall=()=>{};
+    const heading=p.yaw;
+    run(p,3,0,1);
+    if(assist){assert.ok(p.autoBrake>.05&&p.speed*3.6<143)}
+    else{assert.equal(p.autoBrake,0);assert.ok(p.speed*3.6>160)}
+    run(p,4,0,1);
+    assert.equal(p.steer,0);assert.ok(Math.abs(heading-p.yaw)<1e-10);
+    if(assist)assert.ok(p.speed*3.6<102&&p.z<1200);
+    p.reset(1200);run(p,2,1);
+    assert.equal(p.autoBrake,0);assert.equal(p.speed,0)
+  }
+});

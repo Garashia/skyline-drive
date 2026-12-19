@@ -114,6 +114,8 @@ function makeTextures(){
       fill(w,base[floor(rnd()*4)],x,y,13,10);
       w.globalAlpha=.65;fill(w,'#0a1029',x+9,y,1,10);
       if(rnd()<.36)fill(w,'#13203e',x,y+2,13,4);
+      fill(w,'#080f26',x+2,y+6+(j*i%3),4,3);
+      fill(w,'#1c2842',x,y+9,13,2);
       w.globalAlpha=1;
     }
   }
@@ -122,7 +124,7 @@ function makeTextures(){
     pixels.data[i]=255*rnd();pixels.data[i+1]=255*rnd();pixels.data[i+2]=255*rnd();pixels.data[i+3]=255;
   }
   n.putImageData(pixels,0,0);
-  return [n.canvas,a.canvas,w.canvas];
+  return [n.canvas,a.canvas,w.canvas,surfaceMaps(false),surfaceMaps(true)];
 }
 class GPU {
   constructor(gl){
@@ -136,15 +138,16 @@ class GPU {
       gl.attachShader(p,compile(vs,gl.VERTEX_SHADER));gl.attachShader(p,compile(fs,gl.FRAGMENT_SHADER));
       gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
       gl.useProgram(p);
-      const u={};for(let name of ['view','eye','time','driver','origin','spin','carData','glowSize'])
+      const u={};for(let name of ['view','eye','time','driver','origin','spin','carData','glowSize','relief'])
         u[name]=gl.getUniformLocation(p,name);
-      ['noiseMap','atlas','windows'].forEach((k,i)=>gl.uniform1i(gl.getUniformLocation(p,k),i));
+      ['noiseMap','atlas','windows','pavementMap','panelMap'].forEach((k,i)=>gl.uniform1i(gl.getUniformLocation(p,k),i));
       return {p,u}
     };
     this.sky=program(skyVS,skyFS);this.main=program(sceneVS,sceneFS);
     makeTextures().forEach((c,i)=>{
       const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
+      if(c.pixels)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,c.width,c.height,0,gl.RGBA,gl.UNSIGNED_BYTE,c.pixels);
+      else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
@@ -164,7 +167,7 @@ class GPU {
     gl.bindVertexArray(null);
     return {vao,count:mesh.data.length/9,dispose(){gl.deleteVertexArray(vao);gl.deleteBuffer(buf)}}
   }
-  start(cam,car,w,h,time){
+  start(cam,car,w,h,time,relief){
     const gl=this.gl;
     gl.viewport(0,0,w,h);gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.DEPTH_TEST);
@@ -178,7 +181,7 @@ class GPU {
     gl.uniform4f(u.view,w/h,cam.f,cam.yaw,cam.pitch);
     gl.uniform3f(u.eye,cam.x,cam.y,cam.z);
     gl.uniform4f(u.driver,car.x,car.z,car.yaw,car.brake);
-    gl.uniform1f(u.time,time);
+    gl.uniform1f(u.time,time);gl.uniform1f(u.relief,relief===false?0:1);
     gl.uniform2f(u.glowSize,1,1);
   }
   transform(x=0,y=0,z=0,yaw=0,pitch=0,roll=0,brake=0,reverse=0){

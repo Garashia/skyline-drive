@@ -122,6 +122,12 @@ function drawHud(c,w,h,state){
   top.addColorStop(.65,'#04091900');top.addColorStop(1,'#050b20a8');
   c.fillStyle=top;c.fillRect(0,0,w,h);
   if(camera===1&&!p.reverse)cockpit(c,w,h,p);
+  if(p.autoBrake>.005){
+    c.save();c.translate(w*.5,max(76,h*.145));c.scale(scale,scale);
+    rect(c,-83,-15,166,30,15,'#071325de','#ffbc639e');
+    label(c,'カーブ減速   '+Math.round(p.pace*3.6)+' km/h',0,0,13,'#ffcc80','bold');
+    c.restore()
+  }
   if(p.impact>.06){
     const g=c.createRadialGradient(w/2,h/2,h*.18,w/2,h/2,w*.61);
     g.addColorStop(0,'#ff694300');g.addColorStop(1,'rgba(255,85,42,'+p.impact*.43+')');

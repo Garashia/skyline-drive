@@ -22,6 +22,9 @@ function cameraPose(state,p,w,h,time,dt,camera){
       cam.pitch=(reverse?-grade:grade)+(camera===1?-.069:-.037)+p.pitch*.46;
       cam.f=min(1.87,1.03+ratio*.58)
     }
+    // Let the driver see the bend opening up. Pan with the measured yaw
+    // rate, without changing either the physics or the path of the vehicle.
+    if(!reverse)cam.yaw+=clamp(p.r*(camera===0?.095:.17),-.054,.054)*smooth(7,22,v);
     return cam
 }
 class World {
@@ -42,7 +45,7 @@ class World {
     this.load(p.z);
     const g=this.g,cam=cameraPose(this,p,w,h,time,dt,camera);
     const cy=road.y(p.z),rise=atan(road.grade(p.z)*cos(p.yaw))+p.pitch,reverse=p.reverse;
-    g.start(cam,p,w,h,time);
+    g.start(cam,p,w,h,time,this.relief);
     const facing=cos(cam.yaw);
     const visible=[];
     for(const [i,chunk] of this.chunks){

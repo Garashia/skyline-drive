@@ -75,3 +75,12 @@ small{font-size:11px;font-weight:900;font-style:italic;color:var(--accent);lette
  .controls div{padding:5px 0}.advice{font-size:11px;margin:7px 0}
  .primary{height:36px;margin-top:8px}.options button{height:34px}
 }
+
+.tuning{margin-bottom:8px}
+.options button[aria-pressed=true]{border-color:#69ffe970;background:#163749}
+.options button[aria-pressed=false] b{color:#b8c9df}
+@media(max-height:430px) and (orientation:landscape){
+ .menuTop h2{font-size:16px}.menuTop .exit{width:28px;height:28px}
+ .controls div{padding:3px 0}.advice{font-size:10px;line-height:1.43}
+ .tuning{margin-bottom:5px}
+}

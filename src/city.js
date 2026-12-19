@@ -7,7 +7,8 @@ function asphalt(mesh,fx,start){
   for(let z=start;z<start+BLOCK;z+=4){
     let n=z+4;
     const strip=(d,y,D,Y,color,kind=0)=>
-      mesh.quad(point(z,d,y),point(z,D,Y),point(n,D,Y),point(n,d,y),color,kind,d,n, D-d,z-n);
+      mesh.quad(point(z,d,y),point(z,D,Y),point(n,D,Y),point(n,d,y),color,kind,
+        kind===10?y:d,n,kind===10?Y-y:D-d,z-n);
     strip(-HALF,0,HALF,0,white,1);
     for(let side of [-1,1]){
       const s=(x,y,w,h,c,m)=>strip(x*side,y,w*side,h,c,m);

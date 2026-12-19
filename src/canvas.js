@@ -28,8 +28,21 @@ function towerTexture(i){
     rects(0,y-2,224,11,'#171c354a');
     for(let x=5;x<218;x+=10){
       g.globalAlpha=.05+(r()<.43?row*.85*r():0);
-      rects(x,y,7,6,tint);g.globalAlpha=1
+      rects(x,y,8,8,tint);
+      if(g.globalAlpha>.12){
+        rects(x,y,8,1.4,'#ffede3');rects(x+2,y+5,4,3,'#252a4f');
+        rects(x+6,y,1,8,'#141938')
+      }
+      g.globalAlpha=1
     }
+  }
+  // Sunset reflected in the window strips, with darker neighbouring towers.
+  const shift=12+floor(24*r());
+  for(let x=0;x<split-7;x+=10){
+    const h=180+floor(r()*180);
+    rects(x,top,9,h,ramp(g,0,top,0,top+h,['#819def09','#ff9a9223','#eba2bc31']));
+    rects(x,top+h,9,624-top-h,'#0d133225');
+    if(x%shift<8)rects(x,top,1.6,624-top,'#080e245a')
   }
   for(let x of [1,split-1,218]){
     rects(x,top,6,624-top,'#151733ab');
@@ -88,10 +101,12 @@ function citySky(c,cam,w,h,f,art){
 }
 function paintHero(c,p,x,y,size,time){
   c.save();c.translate(x,y);c.scale(size,size);
-  bloom(c,0,-4,291,43,'#040512');
+  bloom(c,0,-10,329,78,'#040512');
+  bloom(c,0,-7,239,36,'#030611');
   const rev=p.reverse;
   for(let s of [-1,1]){
-    bloom(c,s*134,5,144,33+31*p.brake,rev?'#88caff':'#fa162f');
+    bloom(c,s*128,15,133,48+43*p.brake,rev?'#88caff':'#a91327');
+    bloom(c,s*131,18,114,22+54*p.brake,rev?'#99daff':'#e91a2c');
     rect(c,s*167-26,-83,52,86,11,'#080914')
   }
   c.translate(0,-2+p.pitch*112+sin(time*26)*min(.8,p.speed*.016));c.rotate(-p.roll);
@@ -105,12 +120,34 @@ function paintHero(c,p,x,y,size,time){
   polygon(c,[[-187,-96],[-143,-169],[-116,-193],[-91,-199],[91,-199],[116,-193],[143,-169],[187,-96]],paint);
   polygon(c,[[-156,-103],[-114,-179],[-96,-184],[96,-184],[114,-179],[156,-103]],glass);
   polygon(c,[[-156,-103],[-117,-164],[-80,-152],[-80,-142],[-57,-142],[-57,-133],[-44,-133],[-44,-146],[-25,-146],[-25,-119],[34,-119],[34,-154],[59,-154],[59,-127],[95,-127],[95,-151],[122,-151],[156,-103]],'#1b1b38a4');
+  c.save();
+  polygon(c,[[-156,-103],[-114,-179],[-96,-184],[96,-184],[114,-179],[156,-103]],'#081a352f');
+  c.clip();
+  const travel=p.z*.43-p.yaw*151;
+  for(let x=-192+mod(travel,32);x<170;x+=32){
+    const id=floor((x-travel)/32+.5),h=15+32*abs(sin(id*27));
+    c.fillStyle='#10162f85';c.fillRect(x,-115-h,31,h+8);
+    for(let j=0;j<4;j++){
+      c.fillStyle=j===2?'#cbe6ff36':'#f8c0a828';c.fillRect(x+4+j*6,-110-h,4,3)
+    }
+  }
+  const glint=131*sin(p.z*.038+p.yaw*2.6);
+  c.fillStyle=ramp(c,glint-46,0,glint+46,0,['#adc8ff00','#e7f7ff43','#becced00']);
+  c.fillRect(-156,-185,312,79);c.restore();
   if(!rev){
     for(let j=0;j<7;j++)line(c,-119-4.9*j,-170+j*10,119+4.9*j,-170+j*10,'#1b223965',1.4);
     rect(c,-39,-185,78,4.5,1,p.brake>.05?'#ff985d':'#ff2146')
   }
   polygon(c,[[-194,-29],[-201,-96],[-178,-119],[-145,-115],[145,-115],[178,-119],[201,-96],[194,-29],[168,-12],[-168,-12]],paint);
   polygon(c,[[-199,-89],[-181,-113],[-151,-108],[151,-108],[181,-113],[199,-89]],silver);
+  for(let side of [-1,1]){
+    c.save();c.scale(side,1);
+    line(c,114,-180,151,-120,'#f8e3ef',3.1);
+    line(c,159,-113,194,-95,'#fbe8fd',2.8);
+    line(c,191,-55,189,-34,'#b7baec',3.2);
+    line(c,190,-55,101,-56,'#ffd3de',1.3);
+    c.restore()
+  }
   if(!rev){
     rect(c,-188,-121,376,10,4,'#12152c');
     line(c,-182,-121,182,-121,'#fbd4e4',2.6);
@@ -153,15 +190,90 @@ function paintTraffic(c,car,x,y,q,back){
   }
   c.restore()
 }
+// World-locked inverse projection. The road near the camera is treated as a
+// sloping plane. The far end blends into the projected road mesh. A short
+// depth march is enough at this resolution, with no GPU or texture reads
+// from the displayed canvas.
+class SoftwareRoad{
+  constructor(){
+    this.map=surfaceMaps();
+    this.buffer=makeCanvas(1,1);
+  }
+  draw(c,cam,w,h,f,horizon,relief){
+    const sn=sin(cam.yaw),cs=cos(cam.yaw),grade=road.grade(cam.z),eye=cam.y-road.y(cam.z);
+    const start=max(0,floor(horizon+f*(eye/58-grade*cs)));
+    if(start>=h)return;
+    const width=min(700,Math.ceil(w*.84)),height=min(310,Math.ceil((h-start)*width/w));
+    const buffer=this.buffer;
+    if(!this.frame||this.frame.width!==width||this.frame.height!==height){
+      buffer.canvas.width=width;buffer.canvas.height=height;
+      this.frame=buffer.createImageData(width,height)
+    }
+    const data=this.frame.data,tex=this.map.pixels;
+    const tx=.965925826,tz=.258819045,size=this.map.width/3.2;
+    const u0=(cam.x*tx-cam.z*tz)*size,v0=(cam.x*tz+cam.z*tx)*size;
+    const sunX=angle(.319-cam.yaw),sunFacing=max(0,cos(sunX));
+    const a=cam.yaw-road.dir(cam.z),roadX=road.offset(cam.x,cam.z),rightX=cos(a),aheadX=sin(a);
+    const sx=w/(width*f),sy=(h-start)/(height*f);
+    let offset=0;
+    for(let row=0;row<height;row++){
+      const down=(start-horizon)/f+(row+.5)*sy;
+      for(let col=0;col<width;col++,offset+=4){
+        const right=(col+.5-width*.5)*sx,rx=sn+cs*right,rz=cs-sn*right;
+        const slope=down+grade*rz;
+        if(slope<eye/57){data[offset+3]=0;continue}
+        const depth=eye/slope,close=clamp((18-depth)*.09,0,1);
+        const du=(rx*tx-rz*tz)*size,dv=(rx*tz+rz*tx)*size;
+        const u=u0+du*depth,v=v0+dv*depth;
+        let i=(((floor(v)&511)<<9)+(floor(u)&511))*4;
+        if(relief&&close>0){
+          const advance=close*this.map.relief/(5*max(.10,slope));
+          const dx=du*advance,dy=dv*advance;
+          let prev=tex[i];
+          for(let j=1;j<=5;j++){
+            i=(((floor(v+dy*j)&511)<<9)+(floor(u+dx*j)&511))*4;
+            const delta=tex[i]-51*j;
+            if(delta<=0){
+              const t=j-1+prev/(prev-delta+.001);
+              i=(((floor(v+dy*t)&511)<<9)+(floor(u+dx*t)&511))*4;
+              break
+            }
+            prev=delta
+          }
+        }
+        const u2=floor(u*.075)&511,v2=floor(v*.075)&511;
+        const rough=tex[4*((v2<<9)+u2)+3]-120;
+        const normal=(tex[i+1]-128)*.55+(tex[i+2]-128)*.83;
+        const noise=(tex[i+3]-120)*.23+(100-tex[i])*.07+normal*.23;
+        const detail=clamp(1.04-depth*.063,.045,1);
+        const shade=detail*noise+rough*.055;
+        const z=cam.z+rz*depth;
+        const joint=abs(z-floor((z+11)/36)*36-7);
+        const seam=joint<.064?-23:joint<.085?10:0;
+        const streak=right-sunX+normal*.00083*detail;
+        const reflection=sunFacing*clamp(depth*.098,.29,1)*
+          (1+detail*(rough*.006+noise*.043))/(1+streak*streak*23);
+        const laneX=abs(roadX+depth*(aheadX+rightX*right));
+        const lampX=laneX-4.5;
+        const shine=max(0,1+noise*.038*detail);
+        const lamp=clamp(1-joint*.072,0,1)*shine/(1+lampX*lampX*.56);
+        const rim=clamp(laneX-5.71,0,1);
+        const l=shade+seam+min(20,depth*1.6)+lamp*22;
+        data[offset]=33+l+reflection*106;
+        data[offset+1]=40+l+reflection*70+lamp*8+rim*14;
+        data[offset+2]=55+l+reflection*60+lamp*15+rim*24;
+        data[offset+3]=min(255,(57-depth)*9)
+      }
+    }
+    buffer.putImageData(this.frame,0,0);
+    c.drawImage(buffer.canvas,0,start,w,h-start)
+  }
+}
 class CanvasWorld{
   constructor(c){
     this.c=c;this.look=0;this.lastZ=-1e4;
     this.art=horizonArt();this.towers=Array.from({length:14},(_,i)=>towerTexture(i));
-    const asphalt=makeCanvas(320,320),r=randomSource(731);
-    for(let k=0;k<10500;k++){
-      asphalt.fillStyle=r()<.5?'#a9ceff1a':'#02001331';asphalt.fillRect(r()*320,r()*320,1.4,1.6)
-    }
-    this.grain=c.createPattern(asphalt.canvas,'repeat');
+    this.asphalt=new SoftwareRoad();
     // Freeze the repeatedly drawn canvases as reusable bitmap sources.
     if(typeof window.createImageBitmap==='function'){
       const cache=(holder,key)=>window.createImageBitmap(holder[key])
@@ -229,17 +341,17 @@ class CanvasWorld{
       c.closePath();c.fillStyle=color;c.fill()
     }
     const base=ramp(c,0,horizon-17,0,h,['#75607a','#3f435f','#262d44','#262b43','#161e33']);
-    const rail=ramp(c,0,horizon,0,h,['#75749c','#404967','#1e253e']);
+    const rail=ramp(c,0,horizon,0,h,['#736986','#353f58','#131932']);
     ribbon(-HALF,HALF,0,0,base);
+    c.save();c.clip();
+    this.asphalt.draw(c,cam,w,h,f,horizon,this.relief!==false);
+    c.restore();
     for(const side of [-1,1]){
       ribbon(side*5.97,side*6.88,0,0,'#12d6fa19',96);
       for(let k=-1;k<=1;k++)ribbon(k*LANE+side*.66,k*LANE+side*1.05,0,0,'#060c2320',88);
     }
-    c.save();
-    c.translate(-p.x*10,mod(-p.z*34,320)-320);c.fillStyle=this.grain;
-    c.fillRect(p.x*10,320-mod(-p.z*34,320)+max(0,horizon+f*.042),w,h);c.restore();
     for(let s of [-1,1]){
-      ribbon(s*5.68,s*5.86,0,0,'#e2eaff');
+      ribbon(s*5.68,s*5.86,0,0,'#dfeafaed');
       ribbon(s*6.55,s*6.623,0,0,'#ffa35a');
       c.beginPath();
       for(let i=0;i<n-1;i++){
@@ -248,8 +360,20 @@ class CanvasWorld{
         const left=a.pt(s*1.785),right=a.pt(s*1.975),end=b.pt(s*1.975),inner=b.pt(s*1.785);
         c.moveTo(left[0],left[1]);c.lineTo(right[0],right[1]);c.lineTo(end[0],end[1]);c.lineTo(inner[0],inner[1]);c.closePath()
       }
-      c.fillStyle='#e7edff';c.fill();
+      c.fillStyle='#e7edffe6';c.fill();
       ribbon(s*6.96,s*6.96,0,.81,rail);
+      c.save();c.clip();
+      for(const a of sections){
+        if(a.depth<.4||a.depth>65||mod(a.z,3))continue;
+        const [x,y,q]=a.pt(s*6.96);
+        if(x<0||x>w||q>f*2)continue;
+        line(c,x,y,x,y-.81*q,'#15172bca',max(.65,q*.024));
+        line(c,x+q*.025,y,x+q*.025,y-.81*q,'#fae6ed42',max(.5,q*.009));
+        for(let t of [.18,.61])circle(c,x+s*sign*q*.14,y-q*t,q*.021,'#0b1323c0')
+      }
+      c.restore();
+      ribbon(s*6.95,s*6.95,0,.069,'#0b1429ac');
+      ribbon(s*6.95,s*6.95,.37,.55,'#4dfaff23');
       ribbon(s*6.95,s*6.95,.745,.804,'#f5b0ad');
       ribbon(s*6.95,s*6.95,.43,.5,'#41f1fa');
       ribbon(s*7.05,s*7.05,.97,1.07,'#262844');

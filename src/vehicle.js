@@ -16,6 +16,23 @@ const road = {
   x(z){return 52*(1-cos(z/185))+20*(1-cos(z/94))+67*sin(z/260)**3},
   slope(z){return 52/185*sin(z/185)+20/94*sin(z/94)+201/260*sin(z/260)**2*cos(z/260)},
   dir(z){return atan(this.slope(z))},
+  curvature(z){
+    const s=sin(z/260);
+    const second=52/185**2*cos(z/185)+20/94**2*cos(z/94)+201/260**2*s*(2-3*s*s);
+    return second/this.scale(z)**3
+  },
+  // Braking envelope for a sequence of bends. Look ahead in metres, using
+  // the arc length between samples rather than their difference in z.
+  bendSpeed(z){
+    let limit=74,distance=0,scale=this.scale(z);
+    for(let i=0;i<31;i++){
+      const at=z+i*9,k=abs(this.curvature(at)),next=this.scale(at);
+      if(i)distance+=4.5*(scale+next);
+      scale=next;
+      if(k>.0007)limit=min(limit,sqrt(4.8/k+2*3.25*max(0,distance-12)));
+    }
+    return limit
+  },
   scale(z){return hypot(1,this.slope(z))},
   y(z){return 3.7*sin(z/160)+1.6*sin(z/90)-2.1*sin(z/335)},
   grade(z){return 3.7/160*cos(z/160)+1.6/90*cos(z/90)-2.1/335*cos(z/335)},
@@ -33,11 +50,11 @@ const zoneIndex=z=>mod(floor((z+90)/900),districts.length);
 const WHEELBASE=2.72, FRONT=1.24, REAR=WHEELBASE-FRONT;
 const gearRatios=[3.55,2.18,1.52,1.15,.9,.74];
 class Car {
-  constructor(){this.distance=0;this.reset(0)}
+  constructor(){this.distance=0;this.curveAssist=false;this.reset(0)}
   reset(z){
     Object.assign(this,{x:road.x(z),z,yaw:road.dir(z),u:0,v:0,r:0,steer:0,stick:0,
       brake:0,gas:0,reverse:false,gear:0,rpm:850,shift:0,spin:0,roll:0,pitch:0,
-      impact:0,skid:0,contact:0});
+      impact:0,skid:0,contact:0,pace:74,sampleZ:-1e6,autoBrake:0});
   }
   get speed(){return hypot(this.u,this.v)}
   changeGear(){
@@ -51,11 +68,29 @@ class Car {
     this.impact*=exp(-dt*8);this.contact=max(0,this.contact-dt);
     // A key sets steering demand. Rack travel takes time even at rest.
     const target=clamp(input.turn,-1,1);
-    this.stick=approach(this.stick,target,dt*(target===0?3.95:2.28));
-    const cut=atan(WHEELBASE*7.7/(speed*speed+32))+.003*smooth(8,35,speed);
-    this.steer=approach(this.steer,cut*this.stick,(target===0?2.3:1.65)*dt);
-    this.brake=approach(this.brake,input.brake,dt*7.5);
-    this.gas=approach(this.gas,input.brake?0:input.gas,dt*5.7);
+    // Give short taps fine control and unwind the rack quickly on reversal.
+    const highway=smooth(26,36,speed);
+    const opposing=target*this.stick<0;
+    const rate=opposing?7.8:target===0?5.75:mix(2.53,2.92,highway);
+    this.stick=approach(this.stick,target,rate*dt);
+    const demand=this.stick*(.62+.38*abs(this.stick));
+    // The geometric wheel angle alone ignores tyre slip at speed. Add the
+    // front/rear slip angle difference at the intended lateral acceleration.
+    const wheelAngle=atan(WHEELBASE*8.25/(speed*speed+34.2));
+    const slipAllowance=.0245*smooth(8,36.5,speed);
+    const cut=wheelAngle+slipAllowance;
+    this.steer=approach(this.steer,cut*demand,(opposing||!target?3.2:1.9)*dt);
+    // Optional longitudinal help. It has no connection to the steering rack.
+    const assist=this.curveAssist&&!this.reverse&&speed>20&&cos(this.yaw-road.dir(this.z))>.75;
+    if(assist&&abs(this.z-this.sampleZ)>=1.5){
+      this.pace=road.bendSpeed(this.z);this.sampleZ=this.z;
+    }
+    const excess=assist?speed-this.pace:-10;
+    this.autoBrake=clamp(excess*.17,0,.46);
+    this.brake=approach(this.brake,max(input.brake,this.autoBrake),dt*7.5);
+    // Ease drive torque near full lock, leaving front grip for the turn.
+    const reduction=this.reverse?0:.81*smooth(.36,1,abs(demand))*smooth(11,27,speed);
+    this.gas=approach(this.gas,input.brake?0:input.gas*(1-reduction)*(1-smooth(-2.6,0,excess)),dt*5.7);
 
     const wheelRpm=speed*60/(2*PI*.342)*3.82;
     this.shift=max(0,this.shift-dt);
@@ -82,17 +117,30 @@ class Car {
     let latA=this.u*kR;
     if(next>3.5&&!this.reverse){
       const mass=1490, inertia=2470, g=9.81;
-      const fLoad=mass*(g*REAR-.5*longA)/WHEELBASE;
+      // Aero drag and gravity act close to the centre of mass. Only use
+      // drive and brake force at the contact patch for weight transfer.
+      const transfer=thrust-this.brake*9.8;
+      const fLoad=mass*(g*REAR-.5*transfer)/WHEELBASE;
       const rLoad=mass*g-fLoad;
-      const grip=sqrt(max(.1,1.09**2-(longA/g)**2));
+      const grip=sqrt(max(.1,1.09**2-(transfer/g)**2));
       const af=this.steer-atan2(this.v+FRONT*this.r,next);
       const ar=-atan2(this.v-REAR*this.r,next);
-      const tire=(a,c,n)=>n*grip*Math.tanh(c*a/(n*grip));
-      const F=tire(af,97500,fLoad)*cos(this.steer),R=tire(ar,113000,rLoad);
+      // Scale stiffness with axle load, including under braking. The two
+      // tyres reach saturation progressively without a snap in yaw rate.
+      const tire=(a,c,n,arm)=>{
+        const normal=mass*g*arm/WHEELBASE;
+        return n*grip*Math.tanh(c*a*sqrt(n/normal)/(n*grip))
+      };
+      const F=tire(af,97500,fLoad,REAR)*cos(this.steer),R=tire(ar,113000,rLoad,FRONT);
       latA=(F+R)/mass;
       const w=smooth(3.5,7,next);
       this.v=mix(kV,this.v+(latA-this.r*next)*dt,w);
-      this.r=mix(kR,this.r+(F*FRONT-R*REAR)/inertia*dt,w);
+      // A corrective yaw moment limits excessive rotation once rear grip
+      // runs out. This uses the vehicle state only, never the course heading.
+      const yawLimit=grip*g*.78/next;
+      const overshoot=this.r-clamp(this.r,-yawLimit,yawLimit);
+      const stability=clamp(overshoot*inertia*19,-4350,4350);
+      this.r=mix(kR,this.r+(F*FRONT-R*REAR-stability)/inertia*dt,w);
       this.skid=clamp((max(abs(af),abs(ar))-.053)*14,0,1);
     }else{this.v=kV;this.r=kR;this.skid=0}
     const yawMid=this.yaw+this.r*dt*.5;

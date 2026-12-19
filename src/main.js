@@ -8,8 +8,15 @@ let toastTimer=0,frameTime=16.7,quality=1,lastQualityChange=-5,lastDraw=0;
 const held=new Set(),pointers=new Map(),buttons=Array.from(document.querySelectorAll('[data-drive]'));
 const driveKeys={ArrowUp:'gas',KeyW:'gas',ArrowDown:'brake',KeyS:'brake',Space:'brake',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
 const down=key=>[...held].some(code=>driveKeys[code]===key)||[...pointers.values()].includes(key);
+// Preserve short corrections even if both edges fall between two frames.
+const changes=[];
+function recordInput(event){
+  if(last&&!paused&&Number.isFinite(event.timeStamp)){
+    changes.push({until:event.timeStamp,input:sampleInput()})
+  }
+}
 function release(){
-  held.clear();pointers.clear();for(let b of buttons)b.classList.remove('down')
+  changes.length=0;held.clear();pointers.clear();for(let b of buttons)b.classList.remove('down')
 }
 function resize(){
   w=window.innerWidth;h=window.innerHeight;
@@ -66,7 +73,28 @@ async function fullscreen(){
   }catch{notify('全画面表示を利用できません')}
 }
 if(!document.fullscreenEnabled)el('full').hidden=true;
-const actions={KeyC:changeView,KeyE:shiftDirection,KeyR:()=>reset(),KeyM:toggleAudio,KeyF:fullscreen};
+function preference(key,fallback){
+  try{const value=localStorage.getItem('skyline.'+key);return value===null?fallback:value==='1'}catch{return fallback}
+}
+function switchOption(key,enabled,save){
+  const button=el(key);
+  button.setAttribute('aria-pressed',String(enabled));
+  button.querySelector('b').textContent=enabled?'ON':'OFF';
+  if(save)try{localStorage.setItem('skyline.'+key,enabled?'1':'0')}catch{}
+}
+function curveSwitch(){
+  car.curveAssist=!car.curveAssist;
+  switchOption('curve',car.curveAssist,true);
+  if(!paused)notify('カーブ減速 '+(car.curveAssist?'ON':'OFF'));
+}
+car.curveAssist=preference('curve',false);
+let reliefOn=preference('relief',true);
+switchOption('curve',car.curveAssist,false);switchOption('relief',reliefOn,false);
+el('curve').onclick=curveSwitch;
+el('relief').onclick=()=>{
+  reliefOn=!reliefOn;switchOption('relief',reliefOn,true);
+};
+const actions={KeyH:curveSwitch,KeyC:changeView,KeyE:shiftDirection,KeyR:()=>reset(),KeyM:toggleAudio,KeyF:fullscreen};
 el('camera').onclick=changeView;el('audio').onclick=toggleAudio;
 el('pause').onclick=pause;el('gear').onclick=shiftDirection;el('full').onclick=fullscreen;
 el('recover').onclick=()=>reset();el('restart').onclick=()=>reset(true);
@@ -83,17 +111,23 @@ window.addEventListener('keydown',e=>{
   if(paused)return;
   if(e.code==='Space'&&e.target.matches?.('button:focus-visible'))return;
   if(driveKeys[e.code]){
-    e.preventDefault();if(!e.repeat)engine.unlock();held.add(e.code)
+    e.preventDefault();if(!e.repeat)engine.unlock();
+    if(!held.has(e.code)){recordInput(e);held.add(e.code)}
   }else if(actions[e.code]&&!e.repeat){e.preventDefault();actions[e.code]()}
 });
-window.addEventListener('keyup',e=>held.delete(e.code));
+window.addEventListener('keyup',e=>{
+  if(held.has(e.code)){recordInput(e);held.delete(e.code)}
+});
 for(const b of buttons){
   b.addEventListener('pointerdown',e=>{
     if(paused||e.button!==0)return;
     e.preventDefault();engine.unlock();
-    b.setPointerCapture(e.pointerId);pointers.set(e.pointerId,b.dataset.drive);b.classList.add('down')
+    b.setPointerCapture(e.pointerId);recordInput(e);pointers.set(e.pointerId,b.dataset.drive);b.classList.add('down')
   });
-  const lift=e=>{pointers.delete(e.pointerId);if(!down(b.dataset.drive))b.classList.remove('down')};
+  const lift=e=>{
+    if(pointers.has(e.pointerId)){recordInput(e);pointers.delete(e.pointerId)}
+    if(!down(b.dataset.drive))b.classList.remove('down')
+  };
   for(let event of ['pointercancel','lostpointercapture','pointerup'])b.addEventListener(event,lift);
   b.oncontextmenu=e=>e.preventDefault()
 }
@@ -119,6 +153,7 @@ function sampleInput(){
 let padConnected=false;
 window.addEventListener('gamepadconnected',()=>{padConnected=true;notify('ゲームパッド　左スティック・RT・LT')});
 function draw(dt){
+  world.relief=reliefOn;
   world.render(car,traffic,worldCanvas.width,worldCanvas.height,timer,dt,camera);
   drawHud(hud,w,h,{car,traffic,camera,time:timer,mobile,started,paused});
   const place=districts[zoneIndex(car.z)][2];
@@ -128,11 +163,7 @@ function draw(dt){
   const hint=car.reverse?'アクセルで後退':mobile?'アクセルを押して発進':'アクセルで発進';
   if(el('hintText').textContent!==hint)el('hintText').textContent=hint;
 }
-function frame(now){
-  if(paused||document.hidden){last=0;requestAnimationFrame(frame);return}
-  const elapsed=last?(now-last)/1000:STEP;
-  const dt=clamp(elapsed,0,.25);last=now;
-  const input=sampleInput();
+function advance(dt,input){
   if(input.gas>.001)started=true;
   // Fixed physics step decouples steering and braking from display refresh.
   remain+=dt;
@@ -141,6 +172,19 @@ function frame(now){
     if(started&&traffic)traffic.update(STEP,car);
     timer+=STEP;remain-=STEP;
   }
+}
+function frame(now){
+  if(paused||document.hidden){last=0;requestAnimationFrame(frame);return}
+  const elapsed=last?(now-last)/1000:STEP;
+  const dt=clamp(elapsed,0,.25);last=now;
+  const input=sampleInput();
+  let cursor=now-dt*1000;
+  for(const change of changes){
+    const end=clamp(change.until,cursor,now);
+    if(end>cursor)advance((end-cursor)*.001,change.input);
+    cursor=end;
+  }
+  advance(changes.length?(now-cursor)*.001:dt,input);changes.length=0;
   if(started&&elapsed>.001&&elapsed<.6){
     frameTime=mix(frameTime,min(150,elapsed*1000),.09);
     if(timer-lastQualityChange>(frameTime>50?.9:3)){
