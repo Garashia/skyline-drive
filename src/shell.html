@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10152a">
+<title>SKYLINE DRIVE ｜ 湾岸高速ドライブ</title>
+<meta name="description" content="夕暮れの近未来都市を走る3Dドライブシミュレーター。速度と前輪の舵角、タイヤのグリップをもとに走行を計算。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23081025'/%3E%3Cpath d='M6 49L33 13H43L25 49Z M31 49L47 13H51L57 49Z' fill='%2369ffe9'/%3E%3C/svg%3E">
+<style>
+/*STYLE*/
+</style>
+</head>
+<body>
+<canvas id="world" aria-hidden="true"></canvas>
+<canvas id="hud" aria-label="湾岸高速の走行画面"></canvas>
+<header>
+  <div class="brand" role="heading" aria-level="1">
+    <svg viewBox="0 0 46 29" fill="currentColor" aria-hidden="true"><path d="M0 27 23 2h9L15 27ZM20 27 35 2h5l5 25Z"/></svg>
+    <span>SKYLINE <em>DRIVE</em></span>
+  </div>
+  <div class="place"><b>B7</b><span>湾岸高速</span><i></i><span id="district">星浜ベイエリア</span></div>
+</header>
+<nav aria-label="走行設定">
+  <button id="camera" aria-label="視点切替" title="視点切替 (C)"><svg viewBox="0 0 24 24"><path d="M3 6.5h11v11H3zM14 10l7-4v12l-7-4Z"/></svg></button>
+  <button id="audio" aria-label="サウンド" aria-pressed="true" title="サウンド (M)"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="sound" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="muted" d="m16 9 6 6m0-6-6 6"/></svg></button>
+  <button id="full" aria-label="全画面切替" title="全画面 (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+  <button id="pause" aria-label="一時停止・操作方法" title="一時停止・操作方法 (P)"><svg viewBox="0 0 24 24"><path stroke-width="3.5" d="M8.5 6v12m7-12v12"/></svg></button>
+</nav>
+<div id="start">
+  <div id="keyHint"><kbd>↑</kbd><span>または</span><kbd>W</kbd></div>
+  <span id="hintText">アクセルで発進</span>
+</div>
+<div id="toast" role="status"></div>
+<div id="touch" aria-label="タッチ操作">
+  <div class="steering">
+    <button data-drive="left" aria-label="左にハンドルを切る"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+    <button data-drive="right" aria-label="右にハンドルを切る"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+  </div>
+  <button id="gear" title="前進・後退切替" aria-label="前進・後退切替">D ⇄ R</button>
+  <div class="pedals">
+    <button data-drive="brake" aria-label="ブレーキ"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="11" rx="3"/><path d="M8 10v5m4-5v5m4-5v5"/></svg>ブレーキ</button>
+    <button data-drive="gas" aria-label="アクセル"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="4"/><path d="M10 6v12m4-12v12"/></svg>アクセル</button>
+  </div>
+</div>
+<dialog id="menu" aria-labelledby="menuTitle">
+  <form method="dialog">
+    <div class="menuTop"><div><small>SKYLINE DRIVE</small><h2 id="menuTitle">一時停止</h2></div><button class="exit" aria-label="閉じて再開">×</button></div>
+    <div class="controls">
+      <div>アクセル<span><kbd>↑</kbd> <kbd>W</kbd></span></div>
+      <div>ブレーキ<span><kbd>↓</kbd> <kbd>S</kbd> <kbd>Space</kbd></span></div>
+      <div>ステアリング<span><kbd>←</kbd><kbd>→</kbd> <kbd>A</kbd><kbd>D</kbd></span></div>
+      <div>前進・後退の切替（停車時）<kbd>E</kbd></div>
+      <div>視点切替 / サウンド<span><kbd>C</kbd> <kbd>M</kbd></span></div>
+      <div>車を中央に戻す / 一時停止<span><kbd>R</kbd> <kbd>P</kbd></span></div>
+    </div>
+    <p class="advice">前輪を切ると、車が進むにつれて向きが変わります。車線変更の終わりに軽く逆へ切り、道路と平行に戻します。</p>
+    <div class="options">
+      <button type="button" id="cars" aria-pressed="true">一般車 <b>ON</b></button>
+      <button type="button" id="recover">車を中央へ</button>
+      <button type="button" id="restart">最初から</button>
+    </div>
+    <button id="resume" class="primary" type="submit" autofocus>走行に戻る</button>
+  </form>
+</dialog>
+<div id="fallback" hidden><div><h2>SKYLINE DRIVE</h2><p id="failure">WebGL 2 を利用できません。ブラウザのハードウェアアクセラレーションを有効にして、再読み込みしてください。</p><button class="primary" id="retry">再読み込み</button></div></div>
+<noscript>このシミュレーターの実行には JavaScript が必要です。</noscript>
+<script>
+'use strict';
+(()=>{
+/*GAME*/
+})();
+</script>
+</body>
+</html>
