@@ -4,7 +4,7 @@
 
 ## 遊び方
 
-WebGL 2 が有効なブラウザでリポジトリ直下の `index.html` を開きます。インストール、外部素材の取得、ビルド、サーバーは不要です。
+ブラウザでリポジトリ直下の `index.html` を開きます。WebGL 2 を利用できない場合は自動で Canvas 2D 描画に切り替わります。建物、照明、車体の表現は簡略化されますが、道路と車の運動計算は共通です。インストール、外部素材の取得、ビルド、サーバーは不要です。
 
 | 操作 | キーボード |
 | --- | --- |
@@ -52,6 +52,7 @@ node --test tests/vehicle.test.cjs
 | ファイル | 主な内容 |
 | --- | --- |
 | src/vehicle.js | 道路の中心線、走行モデル、一般車、接触判定 |
+| src/canvas.js | 軽量な透視投影と描画 |
 | src/graphics.js、src/shaders.js | WebGL 2、テクスチャとシェーダー |
 | src/car.js、src/city.js、src/scene.js | 車体、街、高速道路、カメラ |
 | src/shell.html、src/style.css、src/hud.js | 操作画面、計器、進路図 |

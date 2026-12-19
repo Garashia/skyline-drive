@@ -1,3 +1,29 @@
+function cameraPose(state,p,w,h,time,dt,camera){
+    const ratio=w/h,v=p.speed,reverse=p.reverse,back=reverse?PI:0;
+    if(abs(state.lastZ-p.z)>18||abs(angle(state.look-p.yaw))>1.1)state.look=p.yaw;
+    state.look=angle(state.look+angle(p.yaw-state.look)*(1-exp(-dt*9)));
+    state.lastZ=p.z;
+    const cy=road.y(p.z),grade=atan(road.grade(p.z)*cos(p.yaw));
+    let jolt=p.impact*.055*sin(time*69);
+    let cam={x:p.x,y:cy,z:p.z,f:1.97,pitch:0,yaw:p.yaw+back};
+    if(camera===0){
+      const narrow=smooth(.1,1.36,ratio), reach=mix(8.25,6.92,narrow)+min(.72,v*.011);
+      const look=state.look+back;
+      cam.x=p.x-sin(look)*reach;cam.z=p.z-cos(look)*reach;
+      cam.x=road.at(cam.z,clamp(road.offset(cam.x,cam.z),-6.75,6.75));
+      cam.y=road.y(cam.z)+mix(2.69,2.14,narrow)+min(v,52)*.003+jolt;
+      cam.yaw=atan2(p.x-cam.x,p.z-cam.z)+angle(p.yaw-state.look)*.39;
+      cam.pitch=(reverse?-grade:grade)-mix(.068,.115,narrow)+.14*p.pitch;
+      cam.f=mix(1.32,1.97,narrow)-.19*smooth(0,58,v);
+    }else{
+      const ahead=camera===1?.285:2.14;
+      cam.x+=sin(cam.yaw)*ahead;cam.z+=cos(cam.yaw)*ahead;
+      cam.y=road.y(cam.z)+(camera===1?1.175:.565)+jolt;
+      cam.pitch=(reverse?-grade:grade)+(camera===1?-.069:-.037)+p.pitch*.46;
+      cam.f=min(1.87,1.03+ratio*.58)
+    }
+    return cam
+}
 class World {
   constructor(gpu){
     this.g=gpu;this.chunks=new Map();this.paint=new Map();
@@ -13,30 +39,9 @@ class World {
     for(let i=index-5;i<=index+6;i++)if(!this.chunks.has(i))this.chunks.set(i,buildBlock(this.g,i))
   }
   render(p,traffic,w,h,time,dt,camera){
-    const g=this.g,ratio=w/h,v=p.speed,reverse=p.reverse,back=reverse?PI:0;
-    if(abs(this.lastZ-p.z)>18||abs(angle(this.look-p.yaw))>1.1)this.look=p.yaw;
-    this.look=angle(this.look+angle(p.yaw-this.look)*(1-exp(-dt*9)));
-    this.lastZ=p.z;
     this.load(p.z);
-    const cy=road.y(p.z),grade=atan(road.grade(p.z)*cos(p.yaw));
-    let jolt=p.impact*.055*sin(time*69),rise=grade+p.pitch;
-    let cam={x:p.x,y:cy,z:p.z,f:1.97,pitch:0,yaw:p.yaw+back};
-    if(camera===0){
-      const narrow=smooth(.1,1.36,ratio), reach=mix(8.25,6.92,narrow)+min(.72,v*.011);
-      const look=this.look+back;
-      cam.x=p.x-sin(look)*reach;cam.z=p.z-cos(look)*reach;
-      cam.x=road.at(cam.z,clamp(road.offset(cam.x,cam.z),-6.75,6.75));
-      cam.y=road.y(cam.z)+mix(2.69,2.14,narrow)+min(v,52)*.003+jolt;
-      cam.yaw=atan2(p.x-cam.x,p.z-cam.z)+angle(p.yaw-this.look)*.39;
-      cam.pitch=(reverse?-grade:grade)-mix(.068,.115,narrow)+.14*p.pitch;
-      cam.f=mix(1.32,1.97,narrow)-.19*smooth(0,58,v);
-    }else{
-      const ahead=camera===1?.285:2.14;
-      cam.x+=sin(cam.yaw)*ahead;cam.z+=cos(cam.yaw)*ahead;
-      cam.y=road.y(cam.z)+(camera===1?1.175:.565)+jolt;
-      cam.pitch=(reverse?-grade:grade)+(camera===1?-.069:-.037)+p.pitch*.46;
-      cam.f=min(1.87,1.03+ratio*.58)
-    }
+    const g=this.g,cam=cameraPose(this,p,w,h,time,dt,camera);
+    const cy=road.y(p.z),rise=atan(road.grade(p.z)*cos(p.yaw))+p.pitch,reverse=p.reverse;
     g.start(cam,p,w,h,time);
     const facing=cos(cam.yaw);
     const visible=[];

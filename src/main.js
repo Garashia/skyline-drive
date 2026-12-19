@@ -161,11 +161,9 @@ worldCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();problem('
 try{
   resize();
   const gl=worldCanvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance',depth:true});
-  if(!gl)problem();
-  else{
-    world=new World(new GPU(gl));draw(0);
-    requestAnimationFrame(frame)
-  }
+  if(gl)world=new World(new GPU(gl));
+  else world=new CanvasWorld(worldCanvas.getContext('2d',{alpha:false}));
+  draw(0);requestAnimationFrame(frame)
 }catch(err){
-  console.error(err);problem('走行画面を開始できませんでした。WebGL 2 対応ブラウザで再読み込みしてください。')
+  console.error(err);problem('走行画面を開始できませんでした。ブラウザを更新して再読み込みしてください。')
 }
