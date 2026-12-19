@@ -156,12 +156,19 @@ function paintTraffic(c,car,x,y,q,back){
 class CanvasWorld{
   constructor(c){
     this.c=c;this.look=0;this.lastZ=-1e4;
-    this.art=horizonArt();this.towers=Array.from({length:18},(_,i)=>towerTexture(i));
+    this.art=horizonArt();this.towers=Array.from({length:14},(_,i)=>towerTexture(i));
     const asphalt=makeCanvas(320,320),r=randomSource(731);
     for(let k=0;k<10500;k++){
       asphalt.fillStyle=r()<.5?'#a9ceff1a':'#02001331';asphalt.fillRect(r()*320,r()*320,1.4,1.6)
     }
     this.grain=c.createPattern(asphalt.canvas,'repeat');
+    // Freeze the repeatedly drawn canvases as reusable bitmap sources.
+    if(typeof window.createImageBitmap==='function'){
+      const cache=(holder,key)=>window.createImageBitmap(holder[key])
+        .then(bitmap=>{holder[key]=bitmap}).catch(()=>{});
+      cache(this,'art');
+      for(const variants of this.towers)for(let k=0;k<variants.length;k++)cache(variants,k)
+    }
   }
   render(p,traffic,w,h,time,dt,camera){
     const c=this.c,cam=cameraPose(this,p,w,h,time,dt,camera);
@@ -175,7 +182,7 @@ class CanvasWorld{
     const sign=cos(cam.yaw-road.dir(cam.z))<0?-1:1;
     const structures=[],objects=[];
 
-    for(let j=-3;j<28;j++){
+    for(let j=-2;j<24;j++){
       let id=floor(cam.z/31)+sign*j;
       const r=randomSource(id*539);
       for(const side of [-1,1]){
@@ -186,7 +193,7 @@ class CanvasWorld{
         let [x,y,q,d]=at(z,offset,-16);
         const b=(20+r()*14)*q,height=(30+70*r())*q*(zone===1?1.42:zone===3?.46:1);
         const image=pick(this.towers,r)[d<115?0:d<234?1:d<392?2:3];
-        if(d<17||d>675||x<-b||x>w+b)continue;
+        if(d<17||d>675||x<-b*.5||x>w+b*.5)continue;
         structures.push({d,show:()=>{
           c.globalAlpha=clamp(1-(d-548)/140,.04,1);
           c.drawImage(image,x-b/2,y-height,b,height);c.globalAlpha=1
@@ -194,63 +201,65 @@ class CanvasWorld{
       }
     }
     structures.sort((a,b)=>b.d-a.d).forEach(t=>t.show());
-    // Project the actual centreline and both shoulders as a ribbon of quads.
-    const section=z=>{
+    // A continuous projected ribbon for each strip keeps the draw count low
+    // even where a curved road spans hundreds of individual sections.
+    const z0=3*Math.round(cam.z/3),sections=[];
+    function section(z){
       const x=road.x(z),y=road.y(z),a=road.dir(z),r=cos(a),s=sin(a);
-      return (offset,rise=0)=>project(x+r*offset,y+rise,z-s*offset)
-    };
+      const dx=x-cam.x,dz=z-cam.z,depth=dx*sn+dz*cs;
+      if(depth<-6)return false;
+      const u=dx*cs-dz*sn,v=cam.y-y,right=r*cs+s*sn,k=r*sn-s*cs;
+      sections.push({z,depth,pt(offset,rise=0){
+        const scale=f/max(.22,depth+offset*k);
+        return [half+scale*(u+offset*right),horizon+scale*(v-rise),scale];
+      }});
+      return true
+    }
+    for(let j=540;j>=-12;j-=j>180?12:j>60?6:j>15?3:1)if(!section(z0+sign*j))break;
+    const n=sections.length;
+    function ribbon(l,r,y,Y,color,distance=600){
+      c.beginPath();let i=0;
+      while(i<n&&sections[i].depth>distance)i++;
+      for(let j=i;j<n;j++){
+        const a=sections[j].pt(l,y);c.lineTo(a[0],a[1])
+      }
+      for(let j=n-1;j>=i;j--){
+        const b=sections[j].pt(r,Y);c.lineTo(b[0],b[1])
+      }
+      c.closePath();c.fillStyle=color;c.fill()
+    }
     const base=ramp(c,0,horizon-17,0,h,['#75607a','#3f435f','#262d44','#262b43','#161e33']);
     const rail=ramp(c,0,horizon,0,h,['#75749c','#404967','#1e253e']);
-    const z0=Math.round(cam.z),bands=[];
-    const edge=(a,b,d,e,y=0,Y=0)=>[a(d,y),a(e,Y),b(e,Y),b(d,y)];
-    let lastSection=null;
-    for(let j=546;j>=-12;){
-      let stride=j>150?6:j>36?3:1;
-      const z=z0+sign*j,other=z-sign*stride;
-      const a=lastSection||section(z),b=section(other);lastSection=b;
-      j-=stride;
-      const centre=a(0);
-      if(centre[3]<-6)break;
-      const L=a(-HALF),R=a(HALF);
-      if((R[0]<-w&&L[0]<-w)||(R[0]>2*w&&L[0]>2*w))continue;
-      bands.push([a,b,z,other,centre[3]]);
-      const points=[L,R,b(HALF),b(-HALF)];
-      polygon(c,points,base);
-      line(c,L[0],L[1],R[0],R[1],base,1.6);
+    ribbon(-HALF,HALF,0,0,base);
+    for(const side of [-1,1]){
+      ribbon(side*5.97,side*6.88,0,0,'#12d6fa19',96);
+      for(let k=-1;k<=1;k++)ribbon(k*LANE+side*.66,k*LANE+side*1.05,0,0,'#060c2320',88);
     }
-    for(const [a,b,z,other,d] of bands){
-      const strip=(l,r,t)=>polygon(c,edge(a,b,l,r),t);
-      for(const side of [-1,1]){
-        strip(side*5.68,side*5.86,'#e2eaff');
-        strip(side*6.55,side*6.623,'#ffa35a');
-        if(mod((z+other)*.5+3,12)<6)strip(side*1.785,side*1.975,'#e7edff');
-        if(d<75){
-          strip(side*5.97,side*6.88,'#12d6fa19');
-          for(let k=-1;k<=1;k++)strip(k*LANE+side*.66,k*LANE+side*1.05,'#060c2320')
-        }
-        if(d<105&&mod(z,15)===0&&d>2)polygon(c,edge(a,b,side*5.93,side*6.03),'#ffa652');
-      }
-    }
-    c.save();c.beginPath();c.rect(0,max(0,horizon+f*.042),w,h);c.clip();
+    c.save();
     c.translate(-p.x*10,mod(-p.z*34,320)-320);c.fillStyle=this.grain;
-    c.fillRect(p.x*10,0,w,h+320);c.restore();
-    for(const [a,b,z,other,d] of bands){
-      if(d<-.25)continue;
-      for(let s of [-1,1]){
-        const wall=(x,y,Y,color)=>{
-          const pa=a(s*x,y),pb=b(s*x,y),pc=b(s*x,Y),pd=a(s*x,Y);
-          if((pa[0]<-8&&pb[0]<-8)||(pa[0]>w+8&&pb[0]>w+8))return;
-          polygon(c,[pa,pb,pc,pd],color);
-        };
-        wall(6.96,0,.81,rail);wall(6.95,.745,.804,'#f5b0ad');
-        wall(6.95,.43,.5,'#41f1fa');wall(7.05,.97,1.07,'#262844');wall(7.05,1.07,1.11,'#fdc7b4');
-        if(d<100&&mod(z,4)===0){
-          const [x,y,q]=a(s*7.05,.81);
-          if(q<f&&x>0&&x<w){
-            c.fillStyle='#333a58';c.fillRect(x,y-.24*q,.08*q,.25*q);
-            c.fillStyle='#ffe298';c.fillRect(x,y+.077*q,.11*q,.105*q)
-          }
-        }
+    c.fillRect(p.x*10,320-mod(-p.z*34,320)+max(0,horizon+f*.042),w,h);c.restore();
+    for(let s of [-1,1]){
+      ribbon(s*5.68,s*5.86,0,0,'#e2eaff');
+      ribbon(s*6.55,s*6.623,0,0,'#ffa35a');
+      c.beginPath();
+      for(let i=0;i<n-1;i++){
+        const a=sections[i],b=sections[i+1];
+        if(a.depth>298||mod((a.z+b.z)*.5+3,12)>=6)continue;
+        const left=a.pt(s*1.785),right=a.pt(s*1.975),end=b.pt(s*1.975),inner=b.pt(s*1.785);
+        c.moveTo(left[0],left[1]);c.lineTo(right[0],right[1]);c.lineTo(end[0],end[1]);c.lineTo(inner[0],inner[1]);c.closePath()
+      }
+      c.fillStyle='#e7edff';c.fill();
+      ribbon(s*6.96,s*6.96,0,.81,rail);
+      ribbon(s*6.95,s*6.95,.745,.804,'#f5b0ad');
+      ribbon(s*6.95,s*6.95,.43,.5,'#41f1fa');
+      ribbon(s*7.05,s*7.05,.97,1.07,'#262844');
+      ribbon(s*7.05,s*7.05,1.07,1.11,'#fdc7b4');
+      for(const a of sections){
+        if(a.depth<.5||a.depth>105||mod(a.z,6))continue;
+        const [x,y,q]=a.pt(s*7.05,.81);
+        if(q>f||x<0||x>w)continue;
+        c.fillStyle='#333a58';c.fillRect(x,y-.24*q,.08*q,.25*q);
+        c.fillStyle='#ffe298';c.fillRect(x,y+.077*q,.11*q,.105*q)
       }
     }
     // Place signs, bridge pylons, lights and traffic in depth order.
@@ -258,7 +267,7 @@ class CanvasWorld{
       const [x,y,q,d]=at(z,0);
       if(d>.6&&d<499)objects.push({d,show:()=>draw(x,y,q,d)})
     };
-    for(let j=-1;j<15;j++){
+    for(let j=-1;j<11;j++){
       const z=(floor(cam.z/36)+sign*j)*36+8;
       object(z,(cx,cy,q,d)=>{
         for(let s of [-1,1]){

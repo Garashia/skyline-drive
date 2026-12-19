@@ -1,5 +1,6 @@
 const el=id=>document.getElementById(id);
-const worldCanvas=el('world'),hudCanvas=el('hud'),hud=hudCanvas.getContext('2d');
+let worldCanvas=el('world');
+const hudCanvas=el('hud'),hud=hudCanvas.getContext('2d');
 const menu=el('menu'),engine=new Engine(),car=new Car();
 let traffic=new Traffic(),world;
 let w=0,h=0,ratio=1,timer=0,remain=0,last=0,paused=false,camera=0,mobile=false,started=false;
@@ -130,7 +131,7 @@ function draw(dt){
 function frame(now){
   if(paused||document.hidden){last=0;requestAnimationFrame(frame);return}
   const elapsed=last?(now-last)/1000:STEP;
-  const dt=clamp(elapsed,0,.1);last=now;
+  const dt=clamp(elapsed,0,.25);last=now;
   const input=sampleInput();
   if(input.gas>.001)started=true;
   // Fixed physics step decouples steering and braking from display refresh.
@@ -140,10 +141,10 @@ function frame(now){
     if(started&&traffic)traffic.update(STEP,car);
     timer+=STEP;remain-=STEP;
   }
-  if(started&&elapsed>.001&&elapsed<.18){
-    frameTime=mix(frameTime,elapsed*1000,.055);
-    if(timer-lastQualityChange>3){
-      const next=frameTime>25?max(.58,quality-.13):frameTime<17.8?min(1,quality+.07):quality;
+  if(started&&elapsed>.001&&elapsed<.6){
+    frameTime=mix(frameTime,min(150,elapsed*1000),.09);
+    if(timer-lastQualityChange>(frameTime>50?.9:3)){
+      const next=frameTime>25?max(.58,quality-(frameTime>50?.22:.13)):frameTime<17.8?min(1,quality+.07):quality;
       if(next!==quality){lastQualityChange=timer;quality=next;sizeScene()}
     }
   }
@@ -161,8 +162,15 @@ worldCanvas.addEventListener('webglcontextlost',e=>{e.preventDefault();problem('
 try{
   resize();
   const gl=worldCanvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance',depth:true});
-  if(gl)world=new World(new GPU(gl));
-  else world=new CanvasWorld(worldCanvas.getContext('2d',{alpha:false}));
+  if(gl){
+    try{world=new World(new GPU(gl))}
+    catch(error){
+      console.warn('WebGL initialization failed, using Canvas 2D.',error);
+      const fresh=worldCanvas.cloneNode(false);
+      worldCanvas.replaceWith(fresh);worldCanvas=fresh;
+    }
+  }
+  if(!world)world=new CanvasWorld(worldCanvas.getContext('2d',{alpha:false}));
   draw(0);requestAnimationFrame(frame)
 }catch(err){
   console.error(err);problem('走行画面を開始できませんでした。ブラウザを更新して再読み込みしてください。')
