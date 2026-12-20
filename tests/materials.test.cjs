@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const src=['vehicle','materials','canvas'].map(f=>fs.readFileSync(__dirname+'/../src/'+f+'.js','utf8')).join('\n');
+const src=require('./helpers.cjs')+['materials','canvas'].map(f=>fs.readFileSync(__dirname+'/../src/'+f+'.js','utf8')).join('\n');
 const {surfaceMaps,SoftwareRoad,road}=new Function(src+'\nreturn {surfaceMaps,SoftwareRoad,road}')();
 test('packed procedural maps repeat deterministically and contain real relief',()=>{
   for(const wall of [false,true]){

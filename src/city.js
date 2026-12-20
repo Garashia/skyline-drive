@@ -1,4 +1,4 @@
-const BLOCK=180;
+const BLOCK=Tracks.block;
 const lamps=['#37ecff','#ff7fb8','#8be7ff','#ffb872','#bf92ff'];
 const walls=['#1b2242','#282445','#26325c','#231f42','#141f36','#20254b'];
 const pick=(a,r)=>a[floor(r()*a.length)];
@@ -50,7 +50,7 @@ function streetlight(m,fx,z,side){
   fx.halo(...p(5.23,6.88),1.67,'#8defff');
   fx.halo(...p(4.71,6.94),.68,'#fff4cd')
 }
-function gantry(m,fx,z){
+function gantry(m,fx,z,destination){
   const p=(x,y,off=0)=>point(z+off,x,y);
   for(let s of [-1,1]){
     m.beam(p(7.46*s,-.55),p(7.46*s,6.52),.36,'#555470');
@@ -67,7 +67,7 @@ function gantry(m,fx,z){
       fx.halo(...p(x,bottom-.19,-.55),.62,'#ffdb9e')
     }
   };
-  sign(-5.98,.56,5.35,7.42,[0,292*zoneIndex(z+120),896,278]);
+  sign(-5.98,.56,5.35,7.42,[0,292*destination,896,278]);
   sign(1.9,5.63,5.48,6.61,[0,1700,1024,310]);
 }
 function tower(m,fx,r,x,z,w,d,h,type,detail=true){
@@ -122,68 +122,59 @@ function tower(m,fx,r,x,z,w,d,h,type,detail=true){
     m.box(x,h+3,z,w*.48,6,d*.5,'#212344');
   }
 }
-function elevated(m,fx,z){
-  const baseX=road.x(z),baseY=road.y(z)+12;
-  const p=(u,v,k)=>[baseX+u,baseY+v+sin(u*.014)*1.5,z+k+u*.32];
+function elevated(m,fx,z,height){
+  const baseX=road.x(z),baseY=road.y(z)+height;
+  const p=(u,v,k)=>[baseX+u,baseY+v+sin(u*.014)*1.5,z+k];
   for(let i=-144;i<144;i+=12){
     m.quad(p(i,0,-5),p(i+12,0,-5),p(i+12,0,5),p(i,0,5),'#141a34');
     m.quad(p(i,0,-5),p(i+12,0,-5),p(i+12,2.1,-5),p(i,2.1,-5),'#444559');
     m.beam(p(i,1.74,-5.16),p(i+12,1.74,-5.16),.18,'#ffa168');
     m.beam(p(i,.55,-5.16),p(i+12,.55,-5.16),.12,'#a283ac');
-    if(i&&i%36===0)m.box(...p(i,-20,0),3,40,5,'#292940');
+    if(i&&i%36===0)m.box(...p(i,-32,0),3,64,5,'#292940');
     m.beam(p(i,0,-4.85),p(i,0,4.85),.54,'#1f2239');
     fx.halo(...p(i,1.7,-5.3),1.6,'#ffa263')
   }
 }
-function cableBridge(m,fx,z){
+function cableBridge(m,fx,z,height){
   for(let side of [-1,1]){
-    const p=(u,h)=>point(z+u,side*8.12,h);
+    const p=(u,h)=>point(z+u,side*(8.84+abs(u)*.045),h<0?h:h*height/42);
     m.beam(p(0,-28),p(0,42),1.43,'#918599',0,2.1);
     m.beam(p(-1.09,4),p(-1.09,41.7),.24,'#ff9f92');
     for(let n=1;n<=8;n++)for(let dir of [-1,1])
-      m.beam(p(0,41-n*1.16),p(dir*n*10,.5),.131,'#f8cdb6');
+      m.beam(p(0,41-n*1.16),p(dir*n*7,.5),.131,'#f8cdb6');
     fx.halo(...p(0,42.5),2.89,'#ff314f')
   }
-  for(let y of [13,34,40]){
-    m.beam(point(z,-8.1,y),point(z,8.1,y),1.33,'#827891');
-    m.beam(point(z-1,-8.1,y-.52),point(z-1,8.1,y-.52),.17,'#ffe3c5')
+  for(let level of [13,34,40]){
+    const y=level*height/42;
+    m.beam(point(z,-8.93,y),point(z,8.93,y),1.33,'#827891');
+    m.beam(point(z-1,-8.93,y-.52),point(z-1,8.93,y-.52),.17,'#ffe3c5')
   }
 }
 function buildBlock(gpu,i){
   let z=i*BLOCK,r=randomSource(13289+i*3529),m=new Mesh(),fx=new Mesh();
   asphalt(m,fx,z);
-  const zone=zoneIndex(z+90),bay=zone===2||zone===3;
-  if(mod(i,25)===0)beacon(m,fx,z+169);
-  if(mod(i,2)===0&&!bay)gantry(m,fx,z+44);
-  if(mod(i,5)===3&&!bay)elevated(m,fx,z+119);
-  if(zone===2&&i%2===0)cableBridge(m,fx,z+90);
-  const offsets=[38,86,153,262,421];
-  for(let side of [-1,1]){
-    for(let n=0;n<5;n++){
-      if((bay&&n<2)||(zone===3&&side===1&&n===2))continue;
-      const num=[4,4,3,3,2][n];
-      for(let j=0;j<num;j++){
-        const k=z+(j+.47+(r()-.5)*.5)*BLOCK/num;
-        let w=(.58+.4*r())*(26+n*7),d=(.46+r()*.44)*BLOCK/num;
-        let x=road.at(k,side*(offsets[n]+r()*(9+7*n)));
-        let h=7+r()**1.6*(n===0?54:107);
-        if(zone===1)h*=1.58;
-        if(zone===4)h*=1.23;
-        if(zone===3)h*=.54;
-        let type=floor(r()*5);
-        if(i===0&&n===0){
-          h=(side===-1?[16,32,53,21]:[23,24,36,14])[j];
-          type=(side===-1?[3,1,2,4]:[0,0,3,4])[j];
-        }
-        if(i===1&&side<0&&n<3){h*=.54}
-        tower(m,fx,r,x,k,w,d,h,type,n<2);
-      }
-    }
+  for(const p of Tracks.visible(journey.data.items,z,z+BLOCK)){
+    const x=road.at(p.z,p.d);
+    if(p.type==='beacon')beacon(m,fx,p.z,x,p.v);
+    if(p.type==='sign')gantry(m,fx,p.z,p.v);
+    if(p.type==='overpass')elevated(m,fx,p.z,p.v);
+    if(p.type==='bridge')cableBridge(m,fx,p.z,p.v);
+    if(p.type==='building')tower(m,fx,randomSource(p.index+733),x,p.z,20,20,p.v,4)
   }
+  for(const b of Tracks.visible(journey.lots,z,z+BLOCK)){
+    tower(m,fx,randomSource(b.id),b.x,b.z,b.w,b.d,b.h,b.style,b.row<2)
+  }
+  // A continuous central viaduct and piers below the carriageway.
+  for(let a=z;a<z+BLOCK;a+=12){
+    m.beam(point(a,0,-1),point(a+12,0,-1),14.18,'#31354c',0,1.46);
+    if(a%60===0)m.box(...point(a,0,-14),4.3,27,4.8,'#35394c')
+  }
+  const zone=journey.data.areas[zoneIndex(z+90)];
   m.quad([-850,-21,z],[1080,-21,z],[1080,-21,z+BLOCK],[-850,-21,z+BLOCK],'#2e325d',11);
   if(zone===3||zone===2){
     for(let j=0;j<7;j++){
       const d=sideLoop(j),x=road.x(z)+d*(62+190*r()),zz=z+r()*BLOCK;
+      if(journey.data.items.some(p=>Tracks.types[p.type].size&&Tracks.gap(p.z,zz)<24&&abs(road.at(p.z,p.d)-x)<31))continue;
       m.box(x,-19.54,zz,24,3,9,'#1c1c39');
       m.box(x+4,-16.6,zz,8,3,6,'#416184');
       m.box(x+4,-15.75,zz,8.5,.69,6.3,'#ffd77e')
@@ -195,23 +186,28 @@ function buildBlock(gpu,i){
 function sideLoop(j){return j%2?1:-1}
 
 // A tapering observation tower at the western end of the bay.
-function beacon(m,fx,z){
-  const x=road.x(z-169)-16.9;
+function beacon(m,fx,z,x,height){
+  // All six legs are bolted into a continuous deck supported below sea level.
+  const base=-2,top=y=>base+height*y/62.1;
+  m.box(x,-13.6,z,22.6,21.2,22.6,'#353b55');
+  m.box(x,-2.61,z,23.7,1.22,23.7,'#727990');
+  m.box(x,-2.45,z,23.83,.15,23.83,'#ff9975');
+  for(let k=0;k<6;k++)m.box(x+9*cos(k*PI/3),base+.11,z+9*sin(k*PI/3),2.2,.7,2.2,'#44384f');
   const bands=[[0,9],[21,4],[37,2.7],[43,2.2],[49,1.1]];
   for(let j=0;j<4;j++){
     const [b,r]=bands[j],[t,R]=bands[j+1];
     for(let k=0;k<6;k++){
-      const p=(a,y,d)=>[x+d*cos(a*PI/3),y,z+d*sin(a*PI/3)];
+      const p=(a,y,d)=>[x+d*cos(a*PI/3),top(y),z+d*sin(a*PI/3)];
       m.beam(p(k,b,r),p(k,t,R),.72,'#ba4c56');
       m.beam(p(k,b,r),p(k+1,t,R),.28,'#ffaf87');
       m.beam(p(k,t,R),p(k+1,b,r),.19,'#ff7766')
     }
   }
   for(let [y,r,height,tint] of [[25,4.1,.8,'#ff693e'],[35,4.8,1,'#333350'],[36,6,.43,'#ffb680'],[36.48,5.85,2.16,'#18223c'],[38.7,6.27,.55,'#83fbff'],[39.32,5.4,1.46,'#412b41'],[41,4,.32,'#ffd5a2'],[48,2.6,.79,'#ffa476']]){
-    const P=(a,h)=>[x+r*cos(a*PI/12),y+h,z+r*sin(a*PI/12)];
+    const P=(a,h)=>[x+r*cos(a*PI/12),top(y+h),z+r*sin(a*PI/12)];
     for(let j=0;j<24;j++)m.quad(P(j,0),P(j+1,0),P(j+1,height),P(j,height),rgb(tint,.9+.2*cos(j*.23)));
   }
-  for(let j=0;j<6;j++)m.box(x,49+j*2.22,z,.89-j*.12,2.23,.89-j*.12,j%2?'#ffd2a5':'#d11b47');
-  m.box(x,62.1,z,.74,.7,.74,'#ff4f45',8);
-  fx.halo(x,62.1,z,5.18,'#ff1342');
+  for(let j=0;j<6;j++)m.box(x,top(49.9+j*2.22),z,.89-j*.12,2.32*height/62.1,.89-j*.12,j%2?'#ffd2a5':'#d11b47');
+  m.box(x,top(62.1),z,.74,.7,.74,'#ff4f45',8);
+  fx.halo(x,top(62.1),z,5.18,'#ff1342');
 }

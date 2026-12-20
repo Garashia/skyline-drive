@@ -94,6 +94,13 @@ small{font-size:11px;font-weight:900;font-style:italic;color:var(--accent);lette
  .controls div{padding:3px 0}.advice{font-size:10px;line-height:1.43}
  .tuning{margin-bottom:5px}
 }
+
+#edit{display:block;font-size:13px;font-weight:700;text-align:center;text-decoration:none;color:var(--accent);margin-top:15px}
+#edit:hover{text-decoration:underline}
+@media(max-height:470px) and (orientation:landscape){
+ #edit{float:left;width:48%;height:34px;line-height:34px;margin-top:7px;font-size:12px}
+ #resume{width:50%;margin-left:auto;height:34px}
+}
 </style>
 </head>
 <body>
@@ -104,7 +111,7 @@ small{font-size:11px;font-weight:900;font-style:italic;color:var(--accent);lette
     <svg viewBox="0 0 46 29" fill="currentColor" aria-hidden="true"><path d="M0 27 23 2h9L15 27ZM20 27 35 2h5l5 25Z"/></svg>
     <span>SKYLINE <em>DRIVE</em></span>
   </div>
-  <div class="place"><b>B7</b><span>湾岸高速</span><i></i><span id="district">星浜ベイエリア</span></div>
+  <div class="place"><b>B7</b><span id="mapTitle">湾岸高速</span><i></i><span id="district">星浜ベイエリア</span></div>
 </header>
 <nav aria-label="走行設定">
   <button id="camera" aria-label="視点切替" title="視点切替 (C)"><svg viewBox="0 0 24 24"><path d="M3 6.5h11v11H3zM14 10l7-4v12l-7-4Z"/></svg></button>
@@ -149,6 +156,7 @@ small{font-size:11px;font-weight:900;font-style:italic;color:var(--accent);lette
       <button type="button" id="recover">車を中央へ</button>
       <button type="button" id="restart">最初から</button>
     </div>
+    <a id="edit" href="./editor.html">マップエディタを開く ↗</a>
     <button id="resume" class="primary" type="submit" autofocus>走行に戻る</button>
   </form>
 </dialog>
@@ -157,6 +165,190 @@ small{font-size:11px;font-weight:900;font-style:italic;color:var(--accent);lette
 <script>
 'use strict';
 (()=>{
+// Shared map format, editor operations, spline evaluation and parcel placement.
+// z is the northing along a straight reference axis. Metres repeat every 4.5 km.
+// Lateral distances on objects and lanes are relative to the road centre.
+const Tracks=(()=>{
+  const {abs,min,max,floor,atan,sqrt,round}=Math;
+  const step=150,count=30,length=count*step,block=180;
+  const wrap=(z,n=length)=>(z%n+n)%n;
+  const gap=(a,b)=>abs(wrap(a-b+length/2)-length/2);
+  const clamp=(x,l,h)=>min(h,max(l,x));
+  const districts=[
+    ['星浜','Hoshihama','星浜ベイエリア'],['新都心','Shintoshin','新都心タワー街'],
+    ['東雲橋','Shinonome Br.','東雲スカイブリッジ'],['海上公園','Marine Park','海上公園'],
+    ['光ヶ丘','Hikarigaoka','光ヶ丘ジャンクション']
+  ];
+  const terrain=['市街地','高層街','湾岸','海上','空き地'];
+  const zone=z=>floor(wrap(z)/900);
+  const types={
+    beacon:{name:'展望塔',size:12,def:64,low:38,high:126},
+    building:{name:'ビル',size:11,def:45,low:10,high:146},
+    sign:{name:'標識',size:0,def:0,low:0,high:4},
+    bridge:{name:'斜張橋',size:0,def:42,low:28,high:72},
+    overpass:{name:'高架橋',size:0,def:14,low:10,high:32}
+  };
+  const blank=()=>({version:1,points:Array.from({length:count},()=>[0,0]),areas:[0,1,2,3,0],items:[]});
+  const integer=(n,lo,hi)=>Number.isInteger(n)&&n>=lo&&n<=hi;
+  // Reconstruct values from known fields only. No part of a course is code or markup.
+  function parse(value){
+    const bad=()=>{throw Error('マップの形式や数値の範囲を確認してください')};
+    if(!value||value.version!==1||!Array.isArray(value.points)||value.points.length!==count||
+      !Array.isArray(value.areas)||value.areas.length!==5||!value.areas.every(x=>integer(x,0,4))||
+      !Array.isArray(value.items)||value.items.length>80)bad();
+    const points=value.points.map(p=>{
+      if(!Array.isArray(p)||p.length!==2||!integer(p[0],-210,210)||!integer(p[1],-10,18))bad();
+      return [p[0],p[1]]
+    });
+    const items=value.items.map(p=>{
+      if(!p||typeof p.type!=='string'||!Object.hasOwn(types,p.type))bad();
+      const k=types[p.type];
+      if(!integer(p.z,0,length-1)||!integer(p.d,-140,140)||(!k.size&&p.d!==0)||
+        !integer(p.v,k.low,k.high))bad();
+      return {type:p.type,z:p.z,d:p.d,v:p.v}
+    });
+    return {version:1,points,areas:value.areas.slice(),items}
+  }
+  // Solve the cyclic quintic B-spline interpolation system at the control
+  // stations. Cache one polynomial per interval for fast physics and rendering.
+  function spline(values){
+    const control=values.slice(),get=i=>control[wrap(i,count)];
+    for(let pass=0;pass<44;pass++){
+      for(let i=0;i<count;i++){
+        control[i]=(120*values[i]-26*(get(i-1)+get(i+1))-get(i-2)-get(i+2))/66
+      }
+    }
+    // When the two points next to the start match, align the starting grid.
+    const slope=i=>i%count===0&&values[count-1]===values[1]?0:
+      ((get(i+2)-get(i-2))+10*(get(i+1)-get(i-1)))/24;
+    const accel=i=>(get(i-2)+get(i+2)+2*(get(i-1)+get(i+1))-6*get(i))/6;
+    const coeff=values.map((a,i)=>{
+      const b=slope(i),c=accel(i)*.5;
+      const u=values[(i+1)%count]-a-b-c,v=slope(i+1)-b-2*c,w=accel(i+1)-2*c;
+      return [a,b,c,10*u-4*v+w*.5,-15*u+7*v-w,6*u-3*v+w*.5]
+    });
+    return (z,order=0)=>{
+      const k=z/step,i=floor(k),t=k-i,q=coeff[wrap(i,count)];
+      if(order===1)return (q[1]+t*(2*q[2]+t*(3*q[3]+t*(4*q[4]+t*5*q[5]))))/step;
+      if(order===2)return (2*q[2]+t*(6*q[3]+t*(12*q[4]+t*20*q[5])))/(step*step);
+      return q[0]+t*(q[1]+t*(q[2]+t*(q[3]+t*(q[4]+t*q[5]))))
+    }
+  }
+  function compile(data){
+    const x=spline(data.points.map(p=>p[0])),y=spline(data.points.map(p=>p[1]));
+    const slope=z=>x(z,1),scale=z=>sqrt(1+slope(z)**2);
+    const curvature=z=>x(z,2)/scale(z)**3;
+    function bendSpeed(z){
+      let limit=74,distance=0,prev=scale(z);
+      for(let i=0;i<31;i++){
+        const at=z+i*9,k=abs(curvature(at)),next=scale(at);
+        if(i)distance+=4.5*(prev+next);
+        prev=next;
+        if(k>.0007)limit=min(limit,sqrt(4.8/k+2*3.25*max(0,distance-12)));
+      }
+      return limit
+    }
+    return {x,y,slope,scale,grade:z=>y(z,1),dir:z=>atan(slope(z)),curvature,bendSpeed,
+      at:(z,d=0)=>x(z)+d*scale(z),offset:(X,z)=>(X-x(z))/scale(z)}
+  }
+  function visible(items,start,end){
+    const out=[];
+    for(let loop=floor(start/length);loop<=floor(end/length);loop++){
+      items.forEach((p,index)=>{
+        const z=p.z+length*loop;
+        if(z>=start&&z<end)out.push({...p,z,index})
+      })
+    }
+    return out
+  }
+  function fits(road,x,z,w,d){
+    for(let u=z-d;u<=z+d+1;u+=2){
+      if(abs(x-road.x(u))<w+9.5*road.scale(u))return false
+    }
+    return true
+  }
+  function inspect(data,road=compile(data)){
+    let radius=Infinity,steep=0,issue=null,distance=0;
+    function warn(message,z,index=-1){if(!issue)issue={message,z,index}}
+    for(let z=0;z<length;z+=3){
+      const r=1/abs(road.curvature(z)),g=abs(road.grade(z));
+      radius=min(radius,r);steep=max(steep,g);
+      distance+=3*road.scale(z+1.5);
+      if(r<105||abs(road.slope(z))>.76)warn('カーブが急です。前後の道路点を近づけてください',z);
+      if(g>.088)warn('勾配が急です。隣の道路点との高低差を減らしてください',z);
+    }
+    for(let i=0;i<data.items.length;i++){
+      const a=data.items[i],s=types[a.type].size,x=road.at(a.z,a.d);
+      if(s&&!fits(road,x,a.z,s,s))warn('敷地が道路に重なっています。道路から離してください',a.z,i);
+      for(let j=0;j<i;j++){
+        const b=data.items[j],t=types[b.type].size,dz=gap(a.z,b.z);
+        if(s&&t){
+          if(dz<s+t+2&&abs(x-road.at(b.z,b.d))<s+t+2)warn('建物の敷地が重なっています',a.z,i);
+        }else if(!s&&!t){
+          const spacing=p=>p.type==='bridge'?60:p.type==='overpass'?12:7;
+          if(dz<spacing(a)+spacing(b))warn('道路設備の間隔を広げてください',a.z,i);
+        }else if((s?b:a).type==='overpass'&&dz<s+t+9)warn('高架橋と建物が重なっています',a.z,i);
+      }
+    }
+    return {radius,steep,distance,issue}
+  }
+  // Both renderers and the plan view use these exact lots. The near blocks
+  // leave space for hand-placed buildings, bridge crossings and the road.
+  function parcels(data,road){
+    let seed=318273;
+    const rand=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296};
+    const lots=[];
+    for(let row=0;row<5;row++)for(const side of [-1,1]){
+      const n=[100,100,75,75,50][row],pitch=length/n;
+      for(let j=0;j<n;j++){
+        const z=(j+.5+(rand()-.5)*.18)*pitch,area=data.areas[zone(z)];
+        const w=(.6+rand()*.4)*(25+row*6),d=(.42+rand()*.31)*pitch;
+        const x=road.x(z)+side*([42,94,165,280,440][row]+rand()*10);
+        let h=(8+rand()**1.58*(row===0?44:100))*[1,1.48,.88,.48,0][area];
+        const style=floor(rand()*5),id=floor(rand()*1e6);
+        if(area===4||(area>=2&&(row<2||area===3&&row===2)))continue;
+        if(!fits(road,x,z,w*.5+2,d*.5+2))continue;
+        if(data.items.some(p=>{
+          if(p.type==='overpass')return gap(p.z,z)<d/2+9&&abs(x-road.x(p.z))<148+w/2;
+          const s=types[p.type].size;
+          if(!s)return false;
+          if(p.type==='beacon'&&gap(z,p.z)<120&&abs(x-road.at(p.z,p.d))<w/2+24)return true;
+          return gap(p.z,z)<s+d/2+3&&abs(x-road.at(p.z,p.d))<s+w/2+3
+        }))continue;
+        if(lots.some(b=>gap(b.z,z)<(b.d+d)/2+1&&abs(b.x-x)<(b.w+w)/2+1))continue;
+        lots.push({x,z,w,d,h,style,id,row})
+      }
+    }
+    return lots
+  }
+  function load(data){
+    const road=compile(data),check=inspect(data,road);
+    if(check.issue)throw Error(check.issue.message);
+    return {data,road,lots:parcels(data,road)}
+  }
+  function trip(base,hash){
+    if(hash&&hash.startsWith('#map=')){
+      try{
+        if(hash.length>18000)throw Error();
+        const args=new URLSearchParams(hash.slice(1)),raw=args.get('map');
+        const data=parse(JSON.parse(atob(raw.replace(/-/g,'+').replace(/_/g,'/'))));
+        const at=Number(args.get('at'));
+        return {...load(data),custom:true,start:integer(at,0,length-1)?at:0}
+      }catch{return {...load(base),start:0,invalid:true}}
+    }
+    return {...load(base),start:0}
+  }
+  function link(data,at=0){
+    const json=JSON.stringify(parse(data));
+    const raw=btoa(json).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+    return '#map='+raw+'&at='+wrap(round(at))
+  }
+  return {step,count,length,block,wrap,gap,zone,districts,terrain,types,blank,parse,compile,
+    inspect,visible,parcels,trip,link,clamp}
+})();
+
+const bayMap={"version":1,"points":[[0,0],[22,3],[80,4],[104,0],[80,-2],[75,1],[72,2],[-8,0],[-65,-2],[-8,1],[72,4],[93,5],[56,6],[36,7],[21,7],[8,6],[-4,5],[-22,3],[-80,1],[-103,-2],[-60,-2],[5,1],[39,3],[43,4],[2,2],[-20,1],[16,3],[68,3],[76,0],[22,-1]],"areas":[0,1,2,3,0],"items":[{"type":"beacon","z":214,"d":-89,"v":64},{"type":"sign","z":75,"d":0,"v":0},{"type":"building","z":146,"d":66,"v":26},{"type":"building","z":288,"d":-98,"v":29},{"type":"sign","z":618,"d":0,"v":1},{"type":"overpass","z":823,"d":0,"v":13},{"type":"building","z":979,"d":-55,"v":96},{"type":"building","z":1038,"d":63,"v":114},{"type":"sign","z":1325,"d":0,"v":2},{"type":"overpass","z":1570,"d":0,"v":18},{"type":"building","z":1682,"d":80,"v":68},{"type":"bridge","z":1945,"d":0,"v":40},{"type":"bridge","z":2160,"d":0,"v":53},{"type":"bridge","z":2375,"d":0,"v":40},{"type":"sign","z":2560,"d":0,"v":3},{"type":"beacon","z":2900,"d":84,"v":76},{"type":"sign","z":3160,"d":0,"v":3},{"type":"sign","z":3492,"d":0,"v":4},{"type":"overpass","z":3660,"d":0,"v":16},{"type":"building","z":3780,"d":-55,"v":65},{"type":"building","z":3820,"d":-62,"v":98},{"type":"overpass","z":3920,"d":0,"v":13},{"type":"overpass","z":4020,"d":0,"v":22},{"type":"building","z":4150,"d":58,"v":54},{"type":"sign","z":4310,"d":0,"v":0}]};
+
 // vehicle.js
 // Steering sign convention on the road plane: +x right, +z forward,
 // positive steering turns toward +x. SI units, radians. Integrate at 120 Hz.
@@ -172,41 +364,9 @@ function randomSource(seed){
   return ()=>{x=Math.imul(x,1664525)+1013904223|0;return (x>>>0)/4294967296};
 }
 const HALF=6.96, LANE=3.76, STEP=1/120;
-const road = {
-  x(z){return 52*(1-cos(z/185))+20*(1-cos(z/94))+67*sin(z/260)**3},
-  slope(z){return 52/185*sin(z/185)+20/94*sin(z/94)+201/260*sin(z/260)**2*cos(z/260)},
-  dir(z){return atan(this.slope(z))},
-  curvature(z){
-    const s=sin(z/260);
-    const second=52/185**2*cos(z/185)+20/94**2*cos(z/94)+201/260**2*s*(2-3*s*s);
-    return second/this.scale(z)**3
-  },
-  // Braking envelope for a sequence of bends. Look ahead in metres, using
-  // the arc length between samples rather than their difference in z.
-  bendSpeed(z){
-    let limit=74,distance=0,scale=this.scale(z);
-    for(let i=0;i<31;i++){
-      const at=z+i*9,k=abs(this.curvature(at)),next=this.scale(at);
-      if(i)distance+=4.5*(scale+next);
-      scale=next;
-      if(k>.0007)limit=min(limit,sqrt(4.8/k+2*3.25*max(0,distance-12)));
-    }
-    return limit
-  },
-  scale(z){return hypot(1,this.slope(z))},
-  y(z){return 3.7*sin(z/160)+1.6*sin(z/90)-2.1*sin(z/335)},
-  grade(z){return 3.7/160*cos(z/160)+1.6/90*cos(z/90)-2.1/335*cos(z/335)},
-  at(z,d=0){return this.x(z)+d*this.scale(z)},
-  offset(x,z){return (x-this.x(z))/this.scale(z)}
-};
-const districts=[
-  ['星浜','Hoshihama','星浜ベイエリア'],
-  ['新都心','Shintoshin','新都心タワー街'],
-  ['東雲橋','Shinonome Br.','東雲スカイブリッジ'],
-  ['海上公園','Marine Park','海上公園'],
-  ['光ヶ丘','Hikarigaoka','光ヶ丘ジャンクション']
-];
-const zoneIndex=z=>mod(floor((z+90)/900),districts.length);
+const journey=Tracks.trip(bayMap,typeof location==='undefined'?'':location.hash);
+const {road}=journey;
+const districts=Tracks.districts,zoneIndex=Tracks.zone;
 const WHEELBASE=2.72, FRONT=1.24, REAR=WHEELBASE-FRONT;
 const gearRatios=[3.55,2.18,1.52,1.15,.9,.74];
 class Car {
@@ -1001,7 +1161,7 @@ class GPU {
 }
 
 // city.js
-const BLOCK=180;
+const BLOCK=Tracks.block;
 const lamps=['#37ecff','#ff7fb8','#8be7ff','#ffb872','#bf92ff'];
 const walls=['#1b2242','#282445','#26325c','#231f42','#141f36','#20254b'];
 const pick=(a,r)=>a[floor(r()*a.length)];
@@ -1053,7 +1213,7 @@ function streetlight(m,fx,z,side){
   fx.halo(...p(5.23,6.88),1.67,'#8defff');
   fx.halo(...p(4.71,6.94),.68,'#fff4cd')
 }
-function gantry(m,fx,z){
+function gantry(m,fx,z,destination){
   const p=(x,y,off=0)=>point(z+off,x,y);
   for(let s of [-1,1]){
     m.beam(p(7.46*s,-.55),p(7.46*s,6.52),.36,'#555470');
@@ -1070,7 +1230,7 @@ function gantry(m,fx,z){
       fx.halo(...p(x,bottom-.19,-.55),.62,'#ffdb9e')
     }
   };
-  sign(-5.98,.56,5.35,7.42,[0,292*zoneIndex(z+120),896,278]);
+  sign(-5.98,.56,5.35,7.42,[0,292*destination,896,278]);
   sign(1.9,5.63,5.48,6.61,[0,1700,1024,310]);
 }
 function tower(m,fx,r,x,z,w,d,h,type,detail=true){
@@ -1125,68 +1285,59 @@ function tower(m,fx,r,x,z,w,d,h,type,detail=true){
     m.box(x,h+3,z,w*.48,6,d*.5,'#212344');
   }
 }
-function elevated(m,fx,z){
-  const baseX=road.x(z),baseY=road.y(z)+12;
-  const p=(u,v,k)=>[baseX+u,baseY+v+sin(u*.014)*1.5,z+k+u*.32];
+function elevated(m,fx,z,height){
+  const baseX=road.x(z),baseY=road.y(z)+height;
+  const p=(u,v,k)=>[baseX+u,baseY+v+sin(u*.014)*1.5,z+k];
   for(let i=-144;i<144;i+=12){
     m.quad(p(i,0,-5),p(i+12,0,-5),p(i+12,0,5),p(i,0,5),'#141a34');
     m.quad(p(i,0,-5),p(i+12,0,-5),p(i+12,2.1,-5),p(i,2.1,-5),'#444559');
     m.beam(p(i,1.74,-5.16),p(i+12,1.74,-5.16),.18,'#ffa168');
     m.beam(p(i,.55,-5.16),p(i+12,.55,-5.16),.12,'#a283ac');
-    if(i&&i%36===0)m.box(...p(i,-20,0),3,40,5,'#292940');
+    if(i&&i%36===0)m.box(...p(i,-32,0),3,64,5,'#292940');
     m.beam(p(i,0,-4.85),p(i,0,4.85),.54,'#1f2239');
     fx.halo(...p(i,1.7,-5.3),1.6,'#ffa263')
   }
 }
-function cableBridge(m,fx,z){
+function cableBridge(m,fx,z,height){
   for(let side of [-1,1]){
-    const p=(u,h)=>point(z+u,side*8.12,h);
+    const p=(u,h)=>point(z+u,side*(8.84+abs(u)*.045),h<0?h:h*height/42);
     m.beam(p(0,-28),p(0,42),1.43,'#918599',0,2.1);
     m.beam(p(-1.09,4),p(-1.09,41.7),.24,'#ff9f92');
     for(let n=1;n<=8;n++)for(let dir of [-1,1])
-      m.beam(p(0,41-n*1.16),p(dir*n*10,.5),.131,'#f8cdb6');
+      m.beam(p(0,41-n*1.16),p(dir*n*7,.5),.131,'#f8cdb6');
     fx.halo(...p(0,42.5),2.89,'#ff314f')
   }
-  for(let y of [13,34,40]){
-    m.beam(point(z,-8.1,y),point(z,8.1,y),1.33,'#827891');
-    m.beam(point(z-1,-8.1,y-.52),point(z-1,8.1,y-.52),.17,'#ffe3c5')
+  for(let level of [13,34,40]){
+    const y=level*height/42;
+    m.beam(point(z,-8.93,y),point(z,8.93,y),1.33,'#827891');
+    m.beam(point(z-1,-8.93,y-.52),point(z-1,8.93,y-.52),.17,'#ffe3c5')
   }
 }
 function buildBlock(gpu,i){
   let z=i*BLOCK,r=randomSource(13289+i*3529),m=new Mesh(),fx=new Mesh();
   asphalt(m,fx,z);
-  const zone=zoneIndex(z+90),bay=zone===2||zone===3;
-  if(mod(i,25)===0)beacon(m,fx,z+169);
-  if(mod(i,2)===0&&!bay)gantry(m,fx,z+44);
-  if(mod(i,5)===3&&!bay)elevated(m,fx,z+119);
-  if(zone===2&&i%2===0)cableBridge(m,fx,z+90);
-  const offsets=[38,86,153,262,421];
-  for(let side of [-1,1]){
-    for(let n=0;n<5;n++){
-      if((bay&&n<2)||(zone===3&&side===1&&n===2))continue;
-      const num=[4,4,3,3,2][n];
-      for(let j=0;j<num;j++){
-        const k=z+(j+.47+(r()-.5)*.5)*BLOCK/num;
-        let w=(.58+.4*r())*(26+n*7),d=(.46+r()*.44)*BLOCK/num;
-        let x=road.at(k,side*(offsets[n]+r()*(9+7*n)));
-        let h=7+r()**1.6*(n===0?54:107);
-        if(zone===1)h*=1.58;
-        if(zone===4)h*=1.23;
-        if(zone===3)h*=.54;
-        let type=floor(r()*5);
-        if(i===0&&n===0){
-          h=(side===-1?[16,32,53,21]:[23,24,36,14])[j];
-          type=(side===-1?[3,1,2,4]:[0,0,3,4])[j];
-        }
-        if(i===1&&side<0&&n<3){h*=.54}
-        tower(m,fx,r,x,k,w,d,h,type,n<2);
-      }
-    }
+  for(const p of Tracks.visible(journey.data.items,z,z+BLOCK)){
+    const x=road.at(p.z,p.d);
+    if(p.type==='beacon')beacon(m,fx,p.z,x,p.v);
+    if(p.type==='sign')gantry(m,fx,p.z,p.v);
+    if(p.type==='overpass')elevated(m,fx,p.z,p.v);
+    if(p.type==='bridge')cableBridge(m,fx,p.z,p.v);
+    if(p.type==='building')tower(m,fx,randomSource(p.index+733),x,p.z,20,20,p.v,4)
   }
+  for(const b of Tracks.visible(journey.lots,z,z+BLOCK)){
+    tower(m,fx,randomSource(b.id),b.x,b.z,b.w,b.d,b.h,b.style,b.row<2)
+  }
+  // A continuous central viaduct and piers below the carriageway.
+  for(let a=z;a<z+BLOCK;a+=12){
+    m.beam(point(a,0,-1),point(a+12,0,-1),14.18,'#31354c',0,1.46);
+    if(a%60===0)m.box(...point(a,0,-14),4.3,27,4.8,'#35394c')
+  }
+  const zone=journey.data.areas[zoneIndex(z+90)];
   m.quad([-850,-21,z],[1080,-21,z],[1080,-21,z+BLOCK],[-850,-21,z+BLOCK],'#2e325d',11);
   if(zone===3||zone===2){
     for(let j=0;j<7;j++){
       const d=sideLoop(j),x=road.x(z)+d*(62+190*r()),zz=z+r()*BLOCK;
+      if(journey.data.items.some(p=>Tracks.types[p.type].size&&Tracks.gap(p.z,zz)<24&&abs(road.at(p.z,p.d)-x)<31))continue;
       m.box(x,-19.54,zz,24,3,9,'#1c1c39');
       m.box(x+4,-16.6,zz,8,3,6,'#416184');
       m.box(x+4,-15.75,zz,8.5,.69,6.3,'#ffd77e')
@@ -1198,25 +1349,30 @@ function buildBlock(gpu,i){
 function sideLoop(j){return j%2?1:-1}
 
 // A tapering observation tower at the western end of the bay.
-function beacon(m,fx,z){
-  const x=road.x(z-169)-16.9;
+function beacon(m,fx,z,x,height){
+  // All six legs are bolted into a continuous deck supported below sea level.
+  const base=-2,top=y=>base+height*y/62.1;
+  m.box(x,-13.6,z,22.6,21.2,22.6,'#353b55');
+  m.box(x,-2.61,z,23.7,1.22,23.7,'#727990');
+  m.box(x,-2.45,z,23.83,.15,23.83,'#ff9975');
+  for(let k=0;k<6;k++)m.box(x+9*cos(k*PI/3),base+.11,z+9*sin(k*PI/3),2.2,.7,2.2,'#44384f');
   const bands=[[0,9],[21,4],[37,2.7],[43,2.2],[49,1.1]];
   for(let j=0;j<4;j++){
     const [b,r]=bands[j],[t,R]=bands[j+1];
     for(let k=0;k<6;k++){
-      const p=(a,y,d)=>[x+d*cos(a*PI/3),y,z+d*sin(a*PI/3)];
+      const p=(a,y,d)=>[x+d*cos(a*PI/3),top(y),z+d*sin(a*PI/3)];
       m.beam(p(k,b,r),p(k,t,R),.72,'#ba4c56');
       m.beam(p(k,b,r),p(k+1,t,R),.28,'#ffaf87');
       m.beam(p(k,t,R),p(k+1,b,r),.19,'#ff7766')
     }
   }
   for(let [y,r,height,tint] of [[25,4.1,.8,'#ff693e'],[35,4.8,1,'#333350'],[36,6,.43,'#ffb680'],[36.48,5.85,2.16,'#18223c'],[38.7,6.27,.55,'#83fbff'],[39.32,5.4,1.46,'#412b41'],[41,4,.32,'#ffd5a2'],[48,2.6,.79,'#ffa476']]){
-    const P=(a,h)=>[x+r*cos(a*PI/12),y+h,z+r*sin(a*PI/12)];
+    const P=(a,h)=>[x+r*cos(a*PI/12),top(y+h),z+r*sin(a*PI/12)];
     for(let j=0;j<24;j++)m.quad(P(j,0),P(j+1,0),P(j+1,height),P(j,height),rgb(tint,.9+.2*cos(j*.23)));
   }
-  for(let j=0;j<6;j++)m.box(x,49+j*2.22,z,.89-j*.12,2.23,.89-j*.12,j%2?'#ffd2a5':'#d11b47');
-  m.box(x,62.1,z,.74,.7,.74,'#ff4f45',8);
-  fx.halo(x,62.1,z,5.18,'#ff1342');
+  for(let j=0;j<6;j++)m.box(x,top(49.9+j*2.22),z,.89-j*.12,2.32*height/62.1,.89-j*.12,j%2?'#ffd2a5':'#d11b47');
+  m.box(x,top(62.1),z,.74,.7,.74,'#ff4f45',8);
+  fx.halo(x,top(62.1),z,5.18,'#ff1342');
 }
 
 // car.js
@@ -1933,23 +2089,47 @@ class CanvasWorld{
     const sign=cos(cam.yaw-road.dir(cam.z))<0?-1:1;
     const structures=[],objects=[];
 
-    for(let j=-2;j<24;j++){
-      let id=floor(cam.z/31)+sign*j;
-      const r=randomSource(id*539);
-      for(const side of [-1,1]){
-        const z=(id+r()*.6)*31;
-        const zone=zoneIndex(z);
-        let offset=side*(40+44*r());
-        if(zone===2||zone===3)offset*=2.3;
-        let [x,y,q,d]=at(z,offset,-16);
-        const b=(20+r()*14)*q,height=(30+70*r())*q*(zone===1?1.42:zone===3?.46:1);
-        const image=pick(this.towers,r)[d<115?0:d<234?1:d<392?2:3];
-        if(d<17||d>675||x<-b*.5||x>w+b*.5)continue;
-        structures.push({d,show:()=>{
-          c.globalAlpha=clamp(1-(d-548)/140,.04,1);
-          c.drawImage(image,x-b/2,y-height,b,height);c.globalAlpha=1
-        }})
-      }
+    const features=Tracks.visible(journey.data.items,cam.z-810,cam.z+811);
+    const facade=(X,z,width,roof,id)=>{
+      const [x,y,q,d]=project(X,-21,z),b=width*q,height=(roof+21)*q*1.10;
+      if(d<6||d>675||x<-b*.5||x>w+b*.5)return;
+      const image=this.towers[id%this.towers.length][d<115?0:d<234?1:d<392?2:3];
+      structures.push({d,show:()=>{
+        c.globalAlpha=clamp(1-(d-548)/125,0,1);
+        c.drawImage(image,x-b/2,y-height,b,height);c.globalAlpha=1
+      }})
+    };
+    for(const b of Tracks.visible(journey.lots,cam.z-820,cam.z+820)){
+      if(b.row<3)facade(b.x,b.z,b.w*1.11,b.h,b.id)
+    }
+    for(const item of features){
+      const X=road.at(item.z,item.d);
+      if(item.type==='building')facade(X,item.z,21,item.v,12);
+      if(item.type!=='beacon')continue;
+      const [x,y,q,d]=project(X,-2,item.z);
+      if(d<7||d>690||x<-q*12||x>w+q*12)continue;
+      structures.push({d,show:()=>{
+        c.save();c.translate(x,y);c.scale(q,q);
+        c.globalAlpha=clamp(1-(d-68)/660,.05,1);
+        c.fillStyle='#33344d';c.fillRect(-11,0,22,20);
+        c.fillStyle='#ff9975';c.fillRect(-11.7,0,23.4,.65);
+        c.scale(1,item.v/62);
+        const bands=[[9,0],[4,21],[2.7,37],[1.2,49]];
+        for(let side of [-1,1]){
+          for(let j=0;j<3;j++){
+            const [r,h]=bands[j],[R,H]=bands[j+1];
+            line(c,side*r,-h,side*R,-H,'#b8485e',1.08);
+            line(c,side*r,-h,-side*R,-H,'#f8967c',.38);
+            line(c,side*r*.51,-h,side*R*.51,-H,'#fa976b',.48)
+          }
+        }
+        line(c,0,-47,0,-62,'#f2b995',.66);
+        for(const [r,h,col] of [[5,25,'#f69571'],[6,36,'#ff9663'],[6,38,'#291e44'],[6.4,39,'#66f3ee'],[4.5,41,'#402843']]){
+          c.fillStyle=col;c.fillRect(-r,-h,r*2,1.6)
+        }
+        bloom(c,0,-62,2.6,2.6,'#ff2b41');circle(c,0,-62,.44,'#ff6661');
+        c.restore()
+      }})
     }
     structures.sort((a,b)=>b.d-a.d).forEach(t=>t.show());
     // A continuous projected ribbon for each strip keeps the draw count low
@@ -2049,9 +2229,19 @@ class CanvasWorld{
         }
       })
     }
-    for(let j=-1;j<=2;j++){
-      const z=(floor(cam.z/360)+sign*j)*360+44;
-      object(z,(x,y,q)=>{
+    for(const item of features){
+      const z=item.z;
+      if(item.type==='overpass')object(z,(x,y,q)=>{
+        const top=y-item.v*q;
+        if(top<-4*q)return;
+        for(let j=-4;j<=4;j++)if(j){
+          const X=x+36*j*q;
+          c.fillStyle='#343651';c.fillRect(X-1.3*q,top,q*2.6,y-top+23*q)
+        }
+        c.fillStyle='#252a45';c.fillRect(x-144*q,top-2*q,288*q,2*q);
+        line(c,x-144*q,top-1.6*q,x+144*q,top-1.6*q,'#ffa168',q*.17)
+      });
+      if(item.type==='sign')object(z,(x,y,q)=>{
         if(abs(x-half)>w+q*9||q>h*.22)return;
         c.save();c.translate(x,y);c.scale(q*sign,q);
         for(let side of [-1,1]){
@@ -2064,24 +2254,25 @@ class CanvasWorld{
         rect(c,-587,-733,685,211,9,sign>0?'#07675e':'#4b4858','#c0f7ee',7);
         if(sign>0){
           circle(c,-482,-628,60,null,white,6);label(c,'B7',-482,-628,52);
-          const info=districts[zoneIndex(z+120)];
+          const info=districts[item.v];
           label(c,info[0],-196,-663,75);label(c,info[1],-196,-576,33);
           label(c,'↑',27,-646,111)
         }
         c.restore()
       });
-      const bridge=z+46;
-      if(zoneIndex(bridge)===2)object(bridge,(x,y,q)=>{
+      const bridge=z;
+      if(item.type==='bridge')object(bridge,(x,y,q)=>{
+        const height=item.v/42;
         for(let s of [-1,1]){
-          const X=x+q*s*8.48;
-          line(c,X,y,X,y-43*q,'#a28492',1.24*q);
-          line(c,X,y-q*3,X,y-42*q,'#ffb494',.16*q);
+          const X=x+q*s*8.84;
+          line(c,X,y,X,y-42*q*height,'#a28492',1.24*q);
+          line(c,X,y-q*3,X,y-41*q*height,'#ffb494',.16*q);
           for(let k=1;k<9;k++){
-            const [u,v]=at(bridge+sign*k*9,s*sign*8,.9);
-            line(c,X,y-(42-k)*q,u,v,'#ffe3ce',max(1,.092*q))
+            const [u,v]=at(bridge+sign*k*7,s*sign*(8.84+.315*k),.5);
+            line(c,X,y-(42-k)*q*height,u,v,'#ffe3ce',max(1,.092*q))
           }
         }
-        for(let level of [12,36,42])line(c,x-8.45*q,y-level*q,x+8.45*q,y-level*q,'#ad8b98',q*1.07)
+        for(let level of [12,36,42])line(c,x-8.84*q,y-level*q*height,x+8.84*q,y-level*q*height,'#ad8b98',q*1.07)
       })
     }
     if(traffic)for(const t of traffic.cars){
@@ -2153,7 +2344,14 @@ const el=id=>document.getElementById(id);
 let worldCanvas=el('world');
 const hudCanvas=el('hud'),hud=hudCanvas.getContext('2d');
 const menu=el('menu'),engine=new Engine(),car=new Car();
-let traffic=new Traffic(),world;
+car.reset(journey.start);
+let traffic=new Traffic(car.z),world;
+if(journey.custom){
+  el('edit').href='./editor.html'+Tracks.link(journey.data,journey.start);
+  el('mapTitle').textContent='試走中';
+  el('edit').textContent='編集に戻る ↗';
+}
+if(journey.invalid)notify('マップを読み込めません。通常コースで開始します');
 let w=0,h=0,ratio=1,timer=0,remain=0,last=0,paused=false,camera=0,mobile=false,started=false;
 let toastTimer=0,frameTime=16.7,quality=1,lastQualityChange=-5,lastDraw=0;
 const held=new Set(),pointers=new Map(),buttons=Array.from(document.querySelectorAll('[data-drive]'));
@@ -2210,7 +2408,7 @@ function shiftDirection(){
   el('gear').textContent=car.reverse?'R ⇄ D':'D ⇄ R';
 }
 function reset(fromStart=false){
-  release();car.reset(fromStart?0:car.z);
+  release();car.reset(fromStart?journey.start:car.z);
   if(traffic)traffic=new Traffic(car.z);
   if(fromStart){car.distance=0;timer=0;started=false}
   world.look=car.yaw;remain=0;

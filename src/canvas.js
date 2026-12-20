@@ -294,23 +294,47 @@ class CanvasWorld{
     const sign=cos(cam.yaw-road.dir(cam.z))<0?-1:1;
     const structures=[],objects=[];
 
-    for(let j=-2;j<24;j++){
-      let id=floor(cam.z/31)+sign*j;
-      const r=randomSource(id*539);
-      for(const side of [-1,1]){
-        const z=(id+r()*.6)*31;
-        const zone=zoneIndex(z);
-        let offset=side*(40+44*r());
-        if(zone===2||zone===3)offset*=2.3;
-        let [x,y,q,d]=at(z,offset,-16);
-        const b=(20+r()*14)*q,height=(30+70*r())*q*(zone===1?1.42:zone===3?.46:1);
-        const image=pick(this.towers,r)[d<115?0:d<234?1:d<392?2:3];
-        if(d<17||d>675||x<-b*.5||x>w+b*.5)continue;
-        structures.push({d,show:()=>{
-          c.globalAlpha=clamp(1-(d-548)/140,.04,1);
-          c.drawImage(image,x-b/2,y-height,b,height);c.globalAlpha=1
-        }})
-      }
+    const features=Tracks.visible(journey.data.items,cam.z-810,cam.z+811);
+    const facade=(X,z,width,roof,id)=>{
+      const [x,y,q,d]=project(X,-21,z),b=width*q,height=(roof+21)*q*1.10;
+      if(d<6||d>675||x<-b*.5||x>w+b*.5)return;
+      const image=this.towers[id%this.towers.length][d<115?0:d<234?1:d<392?2:3];
+      structures.push({d,show:()=>{
+        c.globalAlpha=clamp(1-(d-548)/125,0,1);
+        c.drawImage(image,x-b/2,y-height,b,height);c.globalAlpha=1
+      }})
+    };
+    for(const b of Tracks.visible(journey.lots,cam.z-820,cam.z+820)){
+      if(b.row<3)facade(b.x,b.z,b.w*1.11,b.h,b.id)
+    }
+    for(const item of features){
+      const X=road.at(item.z,item.d);
+      if(item.type==='building')facade(X,item.z,21,item.v,12);
+      if(item.type!=='beacon')continue;
+      const [x,y,q,d]=project(X,-2,item.z);
+      if(d<7||d>690||x<-q*12||x>w+q*12)continue;
+      structures.push({d,show:()=>{
+        c.save();c.translate(x,y);c.scale(q,q);
+        c.globalAlpha=clamp(1-(d-68)/660,.05,1);
+        c.fillStyle='#33344d';c.fillRect(-11,0,22,20);
+        c.fillStyle='#ff9975';c.fillRect(-11.7,0,23.4,.65);
+        c.scale(1,item.v/62);
+        const bands=[[9,0],[4,21],[2.7,37],[1.2,49]];
+        for(let side of [-1,1]){
+          for(let j=0;j<3;j++){
+            const [r,h]=bands[j],[R,H]=bands[j+1];
+            line(c,side*r,-h,side*R,-H,'#b8485e',1.08);
+            line(c,side*r,-h,-side*R,-H,'#f8967c',.38);
+            line(c,side*r*.51,-h,side*R*.51,-H,'#fa976b',.48)
+          }
+        }
+        line(c,0,-47,0,-62,'#f2b995',.66);
+        for(const [r,h,col] of [[5,25,'#f69571'],[6,36,'#ff9663'],[6,38,'#291e44'],[6.4,39,'#66f3ee'],[4.5,41,'#402843']]){
+          c.fillStyle=col;c.fillRect(-r,-h,r*2,1.6)
+        }
+        bloom(c,0,-62,2.6,2.6,'#ff2b41');circle(c,0,-62,.44,'#ff6661');
+        c.restore()
+      }})
     }
     structures.sort((a,b)=>b.d-a.d).forEach(t=>t.show());
     // A continuous projected ribbon for each strip keeps the draw count low
@@ -410,9 +434,19 @@ class CanvasWorld{
         }
       })
     }
-    for(let j=-1;j<=2;j++){
-      const z=(floor(cam.z/360)+sign*j)*360+44;
-      object(z,(x,y,q)=>{
+    for(const item of features){
+      const z=item.z;
+      if(item.type==='overpass')object(z,(x,y,q)=>{
+        const top=y-item.v*q;
+        if(top<-4*q)return;
+        for(let j=-4;j<=4;j++)if(j){
+          const X=x+36*j*q;
+          c.fillStyle='#343651';c.fillRect(X-1.3*q,top,q*2.6,y-top+23*q)
+        }
+        c.fillStyle='#252a45';c.fillRect(x-144*q,top-2*q,288*q,2*q);
+        line(c,x-144*q,top-1.6*q,x+144*q,top-1.6*q,'#ffa168',q*.17)
+      });
+      if(item.type==='sign')object(z,(x,y,q)=>{
         if(abs(x-half)>w+q*9||q>h*.22)return;
         c.save();c.translate(x,y);c.scale(q*sign,q);
         for(let side of [-1,1]){
@@ -425,24 +459,25 @@ class CanvasWorld{
         rect(c,-587,-733,685,211,9,sign>0?'#07675e':'#4b4858','#c0f7ee',7);
         if(sign>0){
           circle(c,-482,-628,60,null,white,6);label(c,'B7',-482,-628,52);
-          const info=districts[zoneIndex(z+120)];
+          const info=districts[item.v];
           label(c,info[0],-196,-663,75);label(c,info[1],-196,-576,33);
           label(c,'↑',27,-646,111)
         }
         c.restore()
       });
-      const bridge=z+46;
-      if(zoneIndex(bridge)===2)object(bridge,(x,y,q)=>{
+      const bridge=z;
+      if(item.type==='bridge')object(bridge,(x,y,q)=>{
+        const height=item.v/42;
         for(let s of [-1,1]){
-          const X=x+q*s*8.48;
-          line(c,X,y,X,y-43*q,'#a28492',1.24*q);
-          line(c,X,y-q*3,X,y-42*q,'#ffb494',.16*q);
+          const X=x+q*s*8.84;
+          line(c,X,y,X,y-42*q*height,'#a28492',1.24*q);
+          line(c,X,y-q*3,X,y-41*q*height,'#ffb494',.16*q);
           for(let k=1;k<9;k++){
-            const [u,v]=at(bridge+sign*k*9,s*sign*8,.9);
-            line(c,X,y-(42-k)*q,u,v,'#ffe3ce',max(1,.092*q))
+            const [u,v]=at(bridge+sign*k*7,s*sign*(8.84+.315*k),.5);
+            line(c,X,y-(42-k)*q*height,u,v,'#ffe3ce',max(1,.092*q))
           }
         }
-        for(let level of [12,36,42])line(c,x-8.45*q,y-level*q,x+8.45*q,y-level*q,'#ad8b98',q*1.07)
+        for(let level of [12,36,42])line(c,x-8.84*q,y-level*q*height,x+8.84*q,y-level*q*height,'#ad8b98',q*1.07)
       })
     }
     if(traffic)for(const t of traffic.cars){

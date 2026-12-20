@@ -2,7 +2,14 @@ const el=id=>document.getElementById(id);
 let worldCanvas=el('world');
 const hudCanvas=el('hud'),hud=hudCanvas.getContext('2d');
 const menu=el('menu'),engine=new Engine(),car=new Car();
-let traffic=new Traffic(),world;
+car.reset(journey.start);
+let traffic=new Traffic(car.z),world;
+if(journey.custom){
+  el('edit').href='./editor.html'+Tracks.link(journey.data,journey.start);
+  el('mapTitle').textContent='試走中';
+  el('edit').textContent='編集に戻る ↗';
+}
+if(journey.invalid)notify('マップを読み込めません。通常コースで開始します');
 let w=0,h=0,ratio=1,timer=0,remain=0,last=0,paused=false,camera=0,mobile=false,started=false;
 let toastTimer=0,frameTime=16.7,quality=1,lastQualityChange=-5,lastDraw=0;
 const held=new Set(),pointers=new Map(),buttons=Array.from(document.querySelectorAll('[data-drive]'));
@@ -59,7 +66,7 @@ function shiftDirection(){
   el('gear').textContent=car.reverse?'R ⇄ D':'D ⇄ R';
 }
 function reset(fromStart=false){
-  release();car.reset(fromStart?0:car.z);
+  release();car.reset(fromStart?journey.start:car.z);
   if(traffic)traffic=new Traffic(car.z);
   if(fromStart){car.distance=0;timer=0;started=false}
   world.look=car.yaw;remain=0;

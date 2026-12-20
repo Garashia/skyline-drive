@@ -12,41 +12,9 @@ function randomSource(seed){
   return ()=>{x=Math.imul(x,1664525)+1013904223|0;return (x>>>0)/4294967296};
 }
 const HALF=6.96, LANE=3.76, STEP=1/120;
-const road = {
-  x(z){return 52*(1-cos(z/185))+20*(1-cos(z/94))+67*sin(z/260)**3},
-  slope(z){return 52/185*sin(z/185)+20/94*sin(z/94)+201/260*sin(z/260)**2*cos(z/260)},
-  dir(z){return atan(this.slope(z))},
-  curvature(z){
-    const s=sin(z/260);
-    const second=52/185**2*cos(z/185)+20/94**2*cos(z/94)+201/260**2*s*(2-3*s*s);
-    return second/this.scale(z)**3
-  },
-  // Braking envelope for a sequence of bends. Look ahead in metres, using
-  // the arc length between samples rather than their difference in z.
-  bendSpeed(z){
-    let limit=74,distance=0,scale=this.scale(z);
-    for(let i=0;i<31;i++){
-      const at=z+i*9,k=abs(this.curvature(at)),next=this.scale(at);
-      if(i)distance+=4.5*(scale+next);
-      scale=next;
-      if(k>.0007)limit=min(limit,sqrt(4.8/k+2*3.25*max(0,distance-12)));
-    }
-    return limit
-  },
-  scale(z){return hypot(1,this.slope(z))},
-  y(z){return 3.7*sin(z/160)+1.6*sin(z/90)-2.1*sin(z/335)},
-  grade(z){return 3.7/160*cos(z/160)+1.6/90*cos(z/90)-2.1/335*cos(z/335)},
-  at(z,d=0){return this.x(z)+d*this.scale(z)},
-  offset(x,z){return (x-this.x(z))/this.scale(z)}
-};
-const districts=[
-  ['星浜','Hoshihama','星浜ベイエリア'],
-  ['新都心','Shintoshin','新都心タワー街'],
-  ['東雲橋','Shinonome Br.','東雲スカイブリッジ'],
-  ['海上公園','Marine Park','海上公園'],
-  ['光ヶ丘','Hikarigaoka','光ヶ丘ジャンクション']
-];
-const zoneIndex=z=>mod(floor((z+90)/900),districts.length);
+const journey=Tracks.trip(bayMap,typeof location==='undefined'?'':location.hash);
+const {road}=journey;
+const districts=Tracks.districts,zoneIndex=Tracks.zone;
 const WHEELBASE=2.72, FRONT=1.24, REAR=WHEELBASE-FRONT;
 const gearRatios=[3.55,2.18,1.52,1.15,.9,.74];
 class Car {

@@ -1,8 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const src=fs.readFileSync(__dirname+'/../src/vehicle.js','utf8');
+const src=require('./helpers.cjs');
 const {Car,Traffic,road,STEP,HALF,angle}=new Function(src+'\nreturn {Car,Traffic,road,STEP,HALF,angle}')();
 function run(c,seconds,turn=0,gas=0,brake=0){
   for(let i=0;i<Math.round(seconds/STEP);i++)c.update(STEP,{turn,gas,brake});
