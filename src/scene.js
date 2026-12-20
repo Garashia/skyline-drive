@@ -45,6 +45,12 @@ function cameraPose(state,p,w,h,time,dt,camera){
       cam.f*=1-.092*show.air-.031*show.draft-.025*show.flash;
       cam.pitch+=show.air*.009+show.flash*.012;
     }
+    if(p.rush&&!p.quiet){
+      const fast=smooth(58,146,v),strike=p.rush.shock,turn=p.rush.spinning?sin(PI*p.rush.spin/spinTime):0;
+      cam.f*=1-.138*fast-.054*strike-.108*turn;
+      cam.pitch+=.011*fast+.016*strike;
+      if(!camera)cam.y+=turn*.46+.033*strike*sin(time*42)
+    }
     cam.software=!!state.c;state.currentCamera=cam;
     return cam
 }
@@ -86,20 +92,28 @@ class World {
       vehicles.push([pose,mesh.fx]);
       g.transform(...pose);g.draw(mesh.body)
     }
-    if(p.festival)for(const flight of p.festival.flights){
+    if(p.rush)for(const {id,pose} of stuntPoses(p,camera)){
+      if(!this.paint.has(id))this.paint.set(id,stuntModel(g,id));
+      const mesh=this.paint.get(id);
+      vehicles.push([pose,mesh.fx]);g.transform(...pose);g.draw(mesh.body)
+    }
+    for(const show of [p.festival,p.rush?.fx])if(show)for(const flight of show.flights){
       const key='air'+flight.paint+flight.type;
       if(!this.paint.has(key))this.paint.set(key,makeCar(g,flight.paint,flight.type,false,true));
       const mesh=this.paint.get(key),pose=flightPose(flight);
       vehicles.push([pose,mesh.fx]);g.transform(...pose);g.draw(mesh.body)
     }
     if(camera===0){
-      const pose=[p.x,cy+.01,p.z,p.yaw,rise,p.roll,p.brake,reverse?1:0];
+      const heading=p.yaw+(p.rush?.yaw||0);
+      const grade=p.nav?.grade??road.grade(p.z),dir=p.nav?.a||0;
+      const bodyRise=p.rush?.spinning?atan(grade*cos(heading-dir))+p.pitch:rise;
+      const pose=[p.x,cy+.01,p.z,heading,bodyRise,p.roll,p.brake,reverse?1:0];
       g.transform(...pose);g.draw(this.hero.body);vehicles.push([pose,this.hero.fx]);
       for(let side of [-1,1])for(let front of [false,true]){
         const x=(front?.82:.84)*side,z=front?1.28:-1.44;
         const steer=front?atan(tan(p.steer)/(1-x*tan(p.steer)/WHEELBASE)):0;
-        const X=p.x+cos(p.yaw)*x+sin(p.yaw)*z, Z=p.z+cos(p.yaw)*z-sin(p.yaw)*x;
-        g.transform(X,(p.nav?cy+z*sin(rise):road.y(Z))+.343,Z,p.yaw+steer,p.spin);
+        const X=p.x+cos(heading)*x+sin(heading)*z, Z=p.z+cos(heading)*z-sin(heading)*x;
+        g.transform(X,(p.nav?cy+z*sin(bodyRise):road.y(Z))+.343,Z,heading+steer,p.spin);
         g.draw(this.wheel)
       }
     }

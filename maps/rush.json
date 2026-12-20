@@ -1,0 +1,260 @@
+{
+  "version": 2,
+  "start": 0,
+  "sky": 0,
+  "nodes": [
+    {
+      "x": 0,
+      "z": 0,
+      "y": 0,
+      "a": 0
+    },
+    {
+      "x": 0,
+      "z": 3600,
+      "a": 0,
+      "y": 0
+    },
+    {
+      "x": 380,
+      "z": 3980,
+      "a": 90,
+      "y": 6
+    },
+    {
+      "x": 760,
+      "z": 3600,
+      "a": 180,
+      "y": 12
+    },
+    {
+      "x": 760,
+      "z": 2420,
+      "a": 180,
+      "y": 7
+    },
+    {
+      "x": 940,
+      "z": 1660,
+      "a": 180,
+      "y": 1
+    },
+    {
+      "x": 760,
+      "z": 930,
+      "a": 180,
+      "y": 12
+    },
+    {
+      "x": 760,
+      "z": 0,
+      "a": 180,
+      "y": 0
+    },
+    {
+      "x": 380,
+      "z": -380,
+      "a": -90,
+      "y": 7
+    }
+  ],
+  "links": [
+    {
+      "from": 0,
+      "to": 1,
+      "pull": 35
+    },
+    {
+      "from": 1,
+      "to": 2,
+      "pull": 39
+    },
+    {
+      "from": 2,
+      "to": 3,
+      "pull": 39
+    },
+    {
+      "from": 3,
+      "to": 4,
+      "pull": 35
+    },
+    {
+      "from": 4,
+      "to": 5,
+      "pull": 35
+    },
+    {
+      "from": 5,
+      "to": 6,
+      "pull": 35
+    },
+    {
+      "from": 6,
+      "to": 7,
+      "pull": 35
+    },
+    {
+      "from": 7,
+      "to": 8,
+      "pull": 39
+    },
+    {
+      "from": 8,
+      "to": 0,
+      "pull": 39
+    }
+  ],
+  "props": [
+    {
+      "type": "beacon",
+      "x": -44,
+      "z": 95,
+      "height": 42
+    },
+    {
+      "type": "building",
+      "x": 73,
+      "z": 245,
+      "height": 53
+    },
+    {
+      "type": "building",
+      "x": -47,
+      "z": 395,
+      "height": 64
+    },
+    {
+      "type": "beacon",
+      "x": 76,
+      "z": 545,
+      "height": 75
+    },
+    {
+      "type": "building",
+      "x": -50,
+      "z": 695,
+      "height": 86
+    },
+    {
+      "type": "building",
+      "x": 79,
+      "z": 845,
+      "height": 97
+    },
+    {
+      "type": "beacon",
+      "x": -53,
+      "z": 995,
+      "height": 108
+    },
+    {
+      "type": "building",
+      "x": 82,
+      "z": 1145,
+      "height": 119
+    },
+    {
+      "type": "building",
+      "x": -56,
+      "z": 1295,
+      "height": 130
+    },
+    {
+      "type": "beacon",
+      "x": 85,
+      "z": 1445,
+      "height": 44
+    },
+    {
+      "type": "building",
+      "x": -59,
+      "z": 1595,
+      "height": 55
+    },
+    {
+      "type": "building",
+      "x": 88,
+      "z": 1745,
+      "height": 66
+    },
+    {
+      "type": "beacon",
+      "x": -62,
+      "z": 1895,
+      "height": 77
+    },
+    {
+      "type": "building",
+      "x": 91,
+      "z": 2045,
+      "height": 88
+    },
+    {
+      "type": "building",
+      "x": -65,
+      "z": 2195,
+      "height": 99
+    },
+    {
+      "type": "beacon",
+      "x": 94,
+      "z": 2345,
+      "height": 110
+    },
+    {
+      "type": "building",
+      "x": -68,
+      "z": 2495,
+      "height": 121
+    },
+    {
+      "type": "building",
+      "x": 97,
+      "z": 2645,
+      "height": 132
+    },
+    {
+      "type": "beacon",
+      "x": -71,
+      "z": 2795,
+      "height": 46
+    },
+    {
+      "type": "building",
+      "x": 45,
+      "z": 2945,
+      "height": 57
+    },
+    {
+      "type": "building",
+      "x": -74,
+      "z": 3095,
+      "height": 68
+    },
+    {
+      "type": "beacon",
+      "x": 48,
+      "z": 3245,
+      "height": 79
+    },
+    {
+      "type": "building",
+      "x": -77,
+      "z": 3395,
+      "height": 90
+    },
+    {
+      "type": "beacon",
+      "x": 380,
+      "z": 3600,
+      "height": 154
+    },
+    {
+      "type": "beacon",
+      "x": 380,
+      "z": -44,
+      "height": 135
+    }
+  ]
+}

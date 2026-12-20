@@ -1,0 +1,54 @@
+#rushHud,#bend{position:fixed;top:var(--safeT);left:50%;transform:translateX(-50%);z-index:1;pointer-events:none}
+.incident{
+  width:clamp(300px,27vw,384px);box-sizing:border-box;position:relative;
+  display:flex;align-items:center;gap:12px;color:white;padding:10px 18px 12px;
+  background:linear-gradient(105deg,#081226ef,#121931e8 75%,#17233af2);
+  border-top:1px solid #ffffff46;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);white-space:nowrap
+}
+#insignia{width:24px;fill:var(--event);filter:drop-shadow(0 0 9px var(--event))}
+.eventRead{margin-left:auto;text-align:right;font-variant-numeric:tabular-nums}
+#eventTitle,#eventCount{font-size:clamp(15px,1.36vw,20px);font-weight:900;font-style:italic;letter-spacing:.035em}
+#eventCount{color:var(--event);font-family:Arial,sans-serif}
+#eventClock,#objective{display:block;font-size:12px;font-weight:650;margin-top:4px;color:#dae3f7}
+#progress{position:absolute;left:0;bottom:0;width:100%;height:3px;background:var(--event);transform-origin:left;box-shadow:0 0 8px var(--event)}
+#bend{top:calc(var(--safeT) + 82px);font-weight:800;font-size:13px;text-shadow:0 0 4px #031124;letter-spacing:.04em;color:#ffd489;background:#050e22ca;border-radius:20px;padding:5px 13px}
+#spin{position:fixed;bottom:var(--safeB);left:calc(50% - 230px);height:46px;width:120px;border:1px solid #ffbc77;color:#ffca8a;background:linear-gradient(115deg,#231b35ed,#3c2633ee);border-radius:15px;box-shadow:0 2px 25px #ffc39130}
+#spin svg{width:26px}#spin strong{font:900 italic 14px Arial;letter-spacing:.02em}
+#spin kbd{background:#ffce95;color:#24132b;border:none;font-weight:800;font-size:11px;min-width:18px}
+#spin[data-phase=spin]{color:var(--accent);border-color:var(--accent);background:#07313cee}
+#spin[data-phase=cool]{color:#cad0e3;background:#0b1634c7;border-color:#b7b8d46b;box-shadow:none}
+.mobile #spin{left:var(--safeL);bottom:calc(var(--safeB) + clamp(66px,18vw,98px) + 7px);width:99px;height:45px}
+.mobile #spin kbd{display:none}
+#eventPanel{padding:11px 12px;border:1px solid #ffb77044;border-radius:15px;background:linear-gradient(125deg,#271e36,#17253e);margin-bottom:10px}
+#eventPanel .advice{margin:7px 0;font-size:12px}
+#eventPanel strong,#eventPanel a,#eventScore{color:#ffca8a}
+#eventPanel a,#eventPanel summary,#eventScore{font-weight:750;font-size:12px;cursor:pointer;text-decoration:none}
+#eventScore{margin-bottom:7px;color:var(--accent);cursor:default}#eventScore:empty{display:none}
+#eventPanel .options>*{flex:1;height:34px;display:flex;align-items:center;justify-content:center}
+#choices{display:grid;grid-template-columns:repeat(3,1fr);margin-top:8px;gap:5px}
+#choices a{text-align:center;padding:9px 0;background:#ffffff0f;border-radius:6px;font-size:clamp(10px,2.7vw,12px)}
+#eventPanel a:hover{color:white;background:#ffffff1b}
+#menu button{touch-action:pan-y}
+@media(max-width:905px){
+  #rushHud{top:calc(var(--safeT) + 58px)}.incident{width:288px;gap:9px}
+  #bend{top:calc(var(--safeT) + 134px)}
+  #spin{left:calc(50% - 191px);height:40px;width:104px}
+  #toast{top:42%}
+}
+@media(max-width:670px) and (orientation:portrait){
+  #rushHud{left:var(--safeL);transform:none;top:calc(var(--safeT) + 70px)}
+  .incident{width:clamp(176px,57vw,320px);padding:8px 12px 10px;gap:4px;clip-path:none;border-radius:11px}
+  #eventTitle,#eventCount{font-size:clamp(11px,3.35vw,17px)}
+  #insignia{display:none}#eventClock,#objective{font-size:clamp(9px,2.44vw,12px);margin-top:3px}
+  #bend{top:calc(var(--safeT) + 143px);font-size:11px}
+  #eventPanel{padding:8px}#eventPanel .advice{font-size:11px}
+}
+@media(max-height:540px) and (orientation:landscape){
+  #rushHud{top:var(--safeT)}
+  .incident{width:clamp(202px,33vw,282px);padding:6px 14px 8px;gap:3px}
+  #eventTitle,#eventCount{font-size:12px}#eventClock,#objective{font-size:9px;margin-top:3px}
+  #insignia{display:none}#bend{top:calc(var(--safeT) + 52px);font-size:10px}
+  .mobile #spin{bottom:calc(var(--safeB) + 18vh);height:37px;width:90px}
+  #eventPanel{padding:6px 10px}#eventPanel .advice{font-size:10px}
+}
+@media(max-width:660px) and (orientation:landscape){#rushHud{top:calc(var(--safeT) + 42px)}#bend{top:calc(var(--safeT) + 90px)}}

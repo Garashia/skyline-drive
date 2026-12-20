@@ -233,6 +233,7 @@ aside{grid-row:1}
   <button id="blank">直線から新規作成 <small>＋</small></button>
   <button id="original">螺旋と分岐の見本 <small>↺</small></button>
   <button id="hanabi">星浜花火祭コース <small>4.06 km</small></button>
+  <button id="rushSample">湾岸ラッシュ <small>9.64 km</small></button>
   <button id="bay">湾岸高速の道路を取り込む <small>B7</small></button>
   <p>新規作成や読み込みは「元に戻す」で取り消せます。B7 の取り込みは道路・ビル・展望塔が対象です。</p>
   <a href="./b7.html">B7 専用エディタ ↗</a>　 <a href="./index.html">通常コース ↗</a>
@@ -670,6 +671,8 @@ const Routes=(()=>{
 const spiralMap={"version":2,"start":0,"sky":0,"nodes":[{"x":0,"z":-142,"y":0,"a":0},{"x":0,"z":0,"y":0,"a":0},{"x":0,"z":300,"y":0,"a":0},{"x":0,"z":852,"y":0,"a":0},{"x":106,"z":222,"y":0,"a":0},{"x":106,"z":222,"y":32,"a":0},{"x":106,"z":548,"y":24,"a":0},{"x":-162,"z":1014,"y":5,"a":-90},{"x":-324,"z":852,"y":7,"a":180},{"x":-324,"z":-142,"y":0,"a":180},{"x":-162,"z":-304,"y":0,"a":90}],"links":[{"from":0,"to":1,"pull":35},{"from":1,"to":2,"pull":35},{"from":2,"to":3,"pull":35},{"from":1,"to":4,"pull":35},{"from":4,"to":5,"radius":68,"turns":2,"hand":1},{"from":5,"to":6,"pull":35},{"from":6,"to":3,"pull":35},{"from":3,"to":7,"pull":39},{"from":7,"to":8,"pull":39},{"from":8,"to":9,"pull":35},{"from":9,"to":10,"pull":39},{"from":10,"to":0,"pull":39}],"props":[{"type":"beacon","x":174,"z":222,"height":98},{"type":"beacon","x":-76,"z":116,"height":75},{"type":"building","x":-181,"z":490,"height":90},{"type":"building","x":-226,"z":547,"height":122}]};
 
 const hanabiMap={"version":2,"start":0,"sky":0,"nodes":[{"x":0,"z":0,"y":0,"a":0},{"x":0,"z":1320,"y":0,"a":0},{"x":220,"z":1540,"y":8,"a":90},{"x":440,"z":1320,"y":12,"a":180},{"x":440,"z":890,"y":6,"a":180},{"x":550,"z":380,"y":1,"a":180},{"x":440,"z":0,"y":0,"a":180},{"x":220,"z":-220,"y":0,"a":-90}],"links":[{"from":0,"to":1,"pull":35},{"from":1,"to":2,"pull":39},{"from":2,"to":3,"pull":39},{"from":3,"to":4,"pull":35},{"from":4,"to":5,"pull":35},{"from":5,"to":6,"pull":35},{"from":6,"to":7,"pull":39},{"from":7,"to":0,"pull":39}],"props":[{"type":"beacon","x":-53,"z":153,"height":76},{"type":"beacon","x":78,"z":346,"height":90},{"type":"beacon","x":-70,"z":572,"height":116},{"type":"beacon","x":44,"z":846,"height":62},{"type":"beacon","x":200,"z":1370,"height":122},{"type":"beacon","x":378,"z":623,"height":90},{"type":"beacon","x":483,"z":378,"height":106},{"type":"building","x":-85,"z":188,"height":62},{"type":"building","x":84,"z":118,"height":42},{"type":"building","x":-64,"z":392,"height":85},{"type":"building","x":67,"z":555,"height":67},{"type":"building","x":150,"z":819,"height":94},{"type":"building","x":370,"z":880,"height":120}]};
+
+const rushMap={"version":2,"start":0,"sky":0,"nodes":[{"x":0,"z":0,"y":0,"a":0},{"x":0,"z":3600,"y":0,"a":0},{"x":380,"z":3980,"y":6,"a":90},{"x":760,"z":3600,"y":12,"a":180},{"x":760,"z":2420,"y":7,"a":180},{"x":940,"z":1660,"y":1,"a":180},{"x":760,"z":930,"y":12,"a":180},{"x":760,"z":0,"y":0,"a":180},{"x":380,"z":-380,"y":7,"a":-90}],"links":[{"from":0,"to":1,"pull":35},{"from":1,"to":2,"pull":39},{"from":2,"to":3,"pull":39},{"from":3,"to":4,"pull":35},{"from":4,"to":5,"pull":35},{"from":5,"to":6,"pull":35},{"from":6,"to":7,"pull":35},{"from":7,"to":8,"pull":39},{"from":8,"to":0,"pull":39}],"props":[{"type":"beacon","x":-44,"z":95,"height":42},{"type":"building","x":73,"z":245,"height":53},{"type":"building","x":-47,"z":395,"height":64},{"type":"beacon","x":76,"z":545,"height":75},{"type":"building","x":-50,"z":695,"height":86},{"type":"building","x":79,"z":845,"height":97},{"type":"beacon","x":-53,"z":995,"height":108},{"type":"building","x":82,"z":1145,"height":119},{"type":"building","x":-56,"z":1295,"height":130},{"type":"beacon","x":85,"z":1445,"height":44},{"type":"building","x":-59,"z":1595,"height":55},{"type":"building","x":88,"z":1745,"height":66},{"type":"beacon","x":-62,"z":1895,"height":77},{"type":"building","x":91,"z":2045,"height":88},{"type":"building","x":-65,"z":2195,"height":99},{"type":"beacon","x":94,"z":2345,"height":110},{"type":"building","x":-68,"z":2495,"height":121},{"type":"building","x":97,"z":2645,"height":132},{"type":"beacon","x":-71,"z":2795,"height":46},{"type":"building","x":45,"z":2945,"height":57},{"type":"building","x":-74,"z":3095,"height":68},{"type":"beacon","x":48,"z":3245,"height":79},{"type":"building","x":-77,"z":3395,"height":90},{"type":"beacon","x":380,"z":3600,"height":154},{"type":"beacon","x":380,"z":-44,"height":135}]};
 
 const bayMap={"version":1,"points":[[0,0],[22,3],[80,4],[104,0],[80,-2],[75,1],[72,2],[-8,0],[-65,-2],[-8,1],[72,4],[93,5],[56,6],[36,7],[21,7],[8,6],[-4,5],[-22,3],[-80,1],[-103,-2],[-60,-2],[5,1],[39,3],[43,4],[2,2],[-20,1],[16,3],[68,3],[76,0],[22,-1]],"areas":[0,1,2,3,0],"items":[{"type":"beacon","z":224,"d":-87,"v":64},{"type":"sign","z":75,"d":0,"v":0},{"type":"building","z":146,"d":66,"v":26},{"type":"building","z":288,"d":-98,"v":29},{"type":"sign","z":618,"d":0,"v":1},{"type":"overpass","z":823,"d":0,"v":13},{"type":"building","z":979,"d":-55,"v":96},{"type":"building","z":1038,"d":63,"v":114},{"type":"sign","z":1325,"d":0,"v":2},{"type":"overpass","z":1570,"d":0,"v":18},{"type":"building","z":1682,"d":80,"v":68},{"type":"bridge","z":1945,"d":0,"v":40},{"type":"bridge","z":2160,"d":0,"v":53},{"type":"bridge","z":2375,"d":0,"v":40},{"type":"sign","z":2560,"d":0,"v":3},{"type":"beacon","z":2900,"d":84,"v":76},{"type":"sign","z":3160,"d":0,"v":3},{"type":"sign","z":3492,"d":0,"v":4},{"type":"overpass","z":3660,"d":0,"v":16},{"type":"building","z":3780,"d":-55,"v":65},{"type":"building","z":3820,"d":-62,"v":98},{"type":"overpass","z":3920,"d":0,"v":13},{"type":"overpass","z":4020,"d":0,"v":22},{"type":"building","z":4150,"d":58,"v":54},{"type":"sign","z":4310,"d":0,"v":0}]};
 
@@ -1195,6 +1198,7 @@ function loadDraft(){
   let data=spiralMap,id=-1;
   try{
     if(location.hash==='#spiral')external=true;
+    else if(location.hash==='#rush'){data=rushMap;external=true}
     else if(location.hash==='#hanabi'){data=hanabiMap;external=true}
     else if(location.hash.startsWith('#road=')){
       ({data,id}=Routes.decode(location.hash));external=true
@@ -1576,6 +1580,7 @@ $('blank').onclick=()=>{
   replace(data);mark('node',1);frame('new')
 };
 $('original').onclick=()=>replace(spiralMap,true);
+$('rushSample').onclick=()=>replace(rushMap);
 $('hanabi').onclick=()=>replace(hanabiMap);
 $('bay').onclick=()=>replace(RouteDraft.convert(bayMap));
 $('open').onclick=()=>$('file').click();

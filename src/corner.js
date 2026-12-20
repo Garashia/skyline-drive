@@ -3,8 +3,8 @@
 // carry the car along the road. No corrections to x, z, yaw or route ID.
 class Corner {
   constructor(){
-    this.active=false;this.side=0;this.hold=0;this.follow=0;this.lane=0;
-    this.slide=0;this.heat=0;this.force=0;this.rate=0;this.release=0;
+    this.active=false;this.side=0;this.catch=0;this.hold=0;this.follow=0;this.lane=0;
+    this.slide=0;this.heat=0;this.force=0;this.rate=0;this.release=0;this.align=0;
     this.phase=0;this.exit=0;this.pending=0;this.distance=0;this.best=0;
     this.traces=[];this.tick=0
   }
@@ -37,22 +37,33 @@ class Corner {
     const threshold=this.active&&this.side===sign?.00016:.00058;
     const matching=abs(k)>threshold&&input.turn*sign>.09;
     const corner=matching&&!input.brake;
+    // Correct a late entry against the travel direction, including cases
+    // where the nose has already swung inward but momentum still runs wide.
+    const normal=valid?speed*sin(course):0;
+    const outward=valid?max(0,-sign*(normal+sample.d*.95)):0;
+    this.catch=corner?smooth(.45,4.2,outward):0;
     this.exit=max(0,this.exit-dt);
     if(!p.guide||p.reverse||p.contact||speed<8||input.brake)this.exit=0;
+    // Bleed off the last few tenths of a degree of lateral drift before
+    // handing the car back to the ordinary tyre model on a long straight.
+    this.align=max(0,this.align-dt);
+    if(!valid||input.brake||input.turn&&!corner)this.align=0;
     if(corner){
+      if(this.distance>25)this.align=1.91;
       if(sign!==this.side){
         this.hold=0;this.distance=0;this.phase=0;this.side=sign;
-        this.lane=clamp(sample.d,-3.65,3.65)
+        this.lane=clamp(sample.d,-3.65,3.65)*(1-.62*this.catch)
       }
       this.hold=min(1,this.hold+dt);
       this.release=this.distance>25?.94:.43;
-      if(speed>=11&&demand*sign>.07)this.active=true;
+      if(speed>=11&&(demand*sign>.07||this.catch>.15))this.active=true;
     }else{
       this.release=max(0,this.release-dt);
       this.hold=0
     }
     const pressing=corner&&demand*sign>0;
-    const authority=pressing?smooth(.04,.69,abs(demand)):0;
+    const authority=corner?max(this.catch*smooth(.1,.65,abs(input.turn)),
+      pressing?smooth(.04,.64,abs(demand)):0):0;
     const power=authority*smooth(.11,.42,this.hold)*smooth(13,24,speed)*input.gas;
     const winding=valid&&abs(k)>.00012&&k*this.side>0;
     const ending=this.active&&(!winding||!input.turn);
@@ -73,15 +84,15 @@ class Corner {
       return cut*demand+hint
     }
     this.slide=slip;
-    const control=opposing||!valid||input.brake?0:this.follow;
+    const control=opposing||!valid||input.brake?0:max(this.follow,corner?this.catch*authority:0);
     const aim=clamp(this.lane+sign*.72*authority,-4,4);
     // Feed-forward for the arc plus bounded damping of outward velocity.
     // The steering request remains proportional on an analogue stick.
     const aimK=winding?mix(k,sample.next,.48):0;
     const path=speed*speed*aimK/max(.66,1-aimK*(valid?sample.d:0));
-    const normal=valid?speed*sin(course):0;
-    const trim=clamp(-2.45*normal-1.55*((valid?sample.d:0)-aim),-5.7,5.7);
-    const guided=path*(.79+.21*abs(demand))+trim;
+    const reserve=5.7+23*this.catch;
+    const trim=clamp(-(2.45+4.45*this.catch)*normal-(1.55+2.9*this.catch)*((valid?sample.d:0)-aim),-reserve,reserve);
+    const guided=path*(.79+.21*max(abs(demand),this.catch))+trim;
     const neutral=winding&&valid&&!opposing?.27*path:0;
     let free=8.25*demand+neutral;
     if(ending&&!opposing&&!input.brake&&this.release>0&&valid){
@@ -91,11 +102,18 @@ class Corner {
       const settle=smooth(.05,.37,this.release);
       free=mix(free,mix(neutral,path,carry)-clamp(5.4*normal,-6,6),settle)
     }
+    const align=this.align>0&&valid&&!input.turn&&abs(k)<.00015;
+    if(align)free=clamp(-6.1*normal,-9,9);
     const requested=mix(free,guided,control);
-    const limit=(9.3+6.9*smooth(11,20,speed))*sqrt(max(.23,1-.74*p.brake*p.brake));
-    this.force=approach(this.force,clamp(requested,-limit,limit),dt*(opposing?75:52));
+    // Scale arcade grip with curvature and reserve force to recover a
+    // late turn. No teleporting to the centreline or changing the deck.
+    const base=9.3+6.9*smooth(11,20,speed);
+    const recovery=control*max(0,abs(path)+4+22*this.catch-base);
+    const limit=min(62,base+recovery)*sqrt(max(.23,1-.74*p.brake*p.brake));
+    const rise=opposing?125:52+this.catch*390+abs(path)*5;
+    this.force=approach(this.force,clamp(requested,-limit,limit),dt*rise);
     this.rate=approach(this.rate,desire*sign,dt*(opposing?.97:.78));
-    const settled=!corner&&this.release===0&&abs(slip)<.021&&abs(this.rate)<.01;
+    const settled=!align&&!corner&&this.release===0&&abs(slip)<.021&&abs(this.rate)<.01;
     if(settled||speed<8||p.reverse||p.contact){
       this.active=false;this.rate=this.force=this.slide=this.follow=0;
       return cut*demand

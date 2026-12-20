@@ -14,8 +14,10 @@ function randomSource(seed){
 const HALF=6.96, LANE=3.76, STEP=1/120;
 const courseHash=typeof location==='undefined'?'':location.hash;
 const driftTrial=courseHash==='#drift';
-const network=driftTrial||courseHash==='#hanabi'?Routes.load('#spiral',hanabiMap):Routes.load(courseHash,spiralMap);
+const rushTrial=/^#rush(?:-(missile|tank|limo|meteor|storm|gate))?$/.exec(courseHash);
+const network=rushTrial?Routes.load('#spiral',rushMap):driftTrial||courseHash==='#hanabi'?Routes.load('#spiral',hanabiMap):Routes.load(courseHash,spiralMap);
 const paradeCourse=!!network&&JSON.stringify(network.data)===JSON.stringify(Routes.parse(hanabiMap));
+const nightCourse=paradeCourse||!!rushTrial||!!network&&JSON.stringify(network.data)===JSON.stringify(Routes.parse(rushMap));
 const journey=Tracks.trip(bayMap,network?'':courseHash);
 const {road}=journey;
 const districts=Tracks.districts,zoneIndex=Tracks.zone;
@@ -35,8 +37,8 @@ class Car {
     }
   }
   rollingStart(){
-    if(!driftTrial||this.reverse||this.speed>.01)return;
-    this.steer=this.stick=0;this.u=140/3.6;this.gear=3;this.rpm=4750;this.gas=1
+    if((!driftTrial&&!rushTrial)||this.reverse||this.speed>.01)return;
+    this.steer=this.stick=0;this.u=(rushTrial?180:140)/3.6;this.gear=rushTrial?4:3;this.rpm=4750;this.gas=1
   }
   place(id,station){
     this.nav=Routes.at(network.edges[id],station);
@@ -75,7 +77,9 @@ class Car {
       this.pace=this.nav?Routes.pace(network,this.nav,lateral):road.bendSpeed(this.z,lateral);
       this.sampleZ=station;
     }
-    const excess=assist?speed-this.pace:-10;
+    if(this.rush)this.rush.checkSpeed(this);
+    const ceiling=this.rush&&this.pace>=73.99?this.rush.cap:this.pace;
+    const excess=assist?speed-ceiling:-10;
     this.autoBrake=clamp(excess*.17,0,.46);
     this.brake=approach(this.brake,max(input.brake,this.autoBrake),dt*7.5);
     // Ease drive torque near full lock, leaving front grip for the turn.
@@ -89,7 +93,11 @@ class Car {
       if(rev>6840 && this.gear<5){this.gear++;this.shift=.19}
       else if(rev<3020 && this.gear>0){this.gear--;this.shift=.13}
     }
-    this.rpm=mix(this.rpm,max(850+this.gas*850,wheelRpm*gearRatios[this.gear]),1-exp(-dt*14));
+    // The event boost adds jet thrust. Above redline, overdrive keeps
+    // the sound and tachometer in their playable range.
+    const driveRpm=wheelRpm*gearRatios[this.gear];
+    const overdrive=this.rush&&driveRpm>6800?6800+980*Math.tanh((driveRpm-6800)/3800):driveRpm;
+    this.rpm=mix(this.rpm,max(850+this.gas*850,overdrive),1-exp(-dt*14));
     const torque=1-.18*((this.rpm-4450)/3450)**2;
     let thrust=this.gas*(this.shift?.22:1)*(this.reverse?3.5:6.85*gearRatios[this.gear]/3.55)*
       torque*(1-smooth(this.reverse?10:68,this.reverse?12:72,speed));
@@ -103,6 +111,16 @@ class Car {
     }
     if(corner.exit>0&&!input.brake&&input.gas>.01&&!this.reverse)
       thrust+=3.85*this.gas*smooth(0,.35,corner.exit)*(1-smooth(49,67,speed))*(1-smooth(-4,0,excess));
+    if(!this.reverse&&this.rush){
+      // Extra thrust is reserved for the event and its earned afterburn.
+      const cap=this.rush.cap,drive=this.rush.power;
+      if(!input.brake&&this.brake<.01&&input.gas>0&&drive>0){
+        thrust+=this.gas*drive*24*(1-smooth(cap-12,cap,speed))*(1-smooth(-5,0,excess))
+      }
+      // With H off, limit only speeds beyond the normal powertrain.
+      const limit=this.curveAssist?cap:max(74,cap);
+      if(speed>limit)thrust-=min(22,(speed-limit)*1.75)
+    }
     const drag=.16*corner.heat+.14+.00039*speed*speed*(1-.61*(show?.draft||0))+.009*speed*(1-this.gas);
     const slope=sgn*9.81*(this.nav?this.nav.grade*cos(this.yaw-axis):road.grade(this.z)*cos(this.yaw));
     const hold=this.gas<.01&&speed<.45;
@@ -121,7 +139,8 @@ class Car {
       const mass=1490, inertia=2470, g=9.81;
       // Aero drag and gravity act close to the centre of mass. Only use
       // drive and brake force at the contact patch for weight transfer.
-      const transfer=thrust-this.brake*9.8;
+      // Event jets act through the centre of mass, not the driven tyres.
+      const transfer=this.rush?clamp(thrust-this.brake*9.8,-9.8,7):thrust-this.brake*9.8;
       const fLoad=mass*(g*REAR-.5*transfer)/WHEELBASE;
       const rLoad=mass*g-fLoad;
       const grip=sqrt(max(.1,1.09**2-(transfer/g)**2));

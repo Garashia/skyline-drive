@@ -184,16 +184,20 @@ class GPU {
     gl.bindVertexArray(null);
     gl.useProgram(this.sky.p);
     const festival=pulseColor(car.festival);
-    gl.uniform4f(this.sky.u.festival,Number(paradeCourse),0,0,0);
+    if(car.rush){
+      const lights=pulseColor(car.rush.fx);
+      for(let i=0;i<3;i++)festival[i]=min(1,lights[i]+festival[i])
+    }
+    gl.uniform4f(this.sky.u.festival,Number(nightCourse),0,0,0);
     gl.uniform4f(this.sky.u.view,w/h,cam.f,cam.yaw,cam.pitch);
     gl.drawArrays(gl.TRIANGLES,0,3);
     gl.enable(gl.DEPTH_TEST);
     gl.useProgram(this.main.p);
     const u=this.main.u;
-    gl.uniform4f(u.festival,Number(paradeCourse),...festival);
+    gl.uniform4f(u.festival,Number(nightCourse),...festival);
     gl.uniform4f(u.view,w/h,cam.f,cam.yaw,cam.pitch);
     gl.uniform3f(u.eye,cam.x,cam.y,cam.z);
-    gl.uniform4f(u.driver,car.x,car.z,car.yaw,car.brake);
+    gl.uniform4f(u.driver,car.x,car.z,car.yaw+(car.rush?.yaw||0),car.brake);
     gl.uniform1f(u.time,time);gl.uniform1f(u.relief,relief===false?0:1);
     gl.uniform2f(u.glowSize,1,1);
   }

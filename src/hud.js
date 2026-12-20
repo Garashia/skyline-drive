@@ -133,11 +133,12 @@ function drawHud(c,w,h,state){
   c.fillStyle=top;c.fillRect(0,0,w,h);
   if(state.cam&&(p.corner.traces.length||p.corner.exit))drawSlide(c,w,h,p,state.cam,camera);
   if(p.festival&&state.cam)drawFireworks(c,w,h,p,state.cam,camera);
+  if(p.rush&&state.cam)drawRush(c,w,h,p,state.cam,camera,time);
   if(camera===1&&!p.reverse)cockpit(c,w,h,p);
-  if(p.autoBrake>.005){
+  if(p.autoBrake>.005&&(!p.rush||p.rush.phase==='wait')){
     c.save();c.translate(w*.5,max(76,h*.145));c.scale(scale,scale);
     rect(c,-83,-15,166,30,15,'#071325de','#ffbc639e');
-    label(c,'カーブ減速   '+Math.round(p.pace*3.6)+' km/h',0,0,13,'#ffcc80','bold');
+    label(c,'カーブ減速   '+Math.round((p.rush&&p.pace>=73.99?p.rush.cap:p.pace)*3.6)+' km/h',0,0,13,'#ffcc80','bold');
     c.restore()
   }
   if(p.impact>.06){
@@ -154,7 +155,7 @@ function drawHud(c,w,h,state){
     label(c,'km/h',-4,-1,10,'#cedce8','bold','left');
     label(c,p.reverse?'R':'D'+(p.gear+1),43,-2,15,p.reverse?rose:aqua,'bold');
     rect(c,-49,15,98,3,1,'#cedce844');rect(c,-49,15,98*clamp(p.rpm/8000,0,1),3,1,aqua);c.restore();
-    if(w>620||h>694){
+    if((w>620||h>694)&&!(portrait&&p.rush&&p.rush.phase!=='wait')){
       c.save();let q=portrait?.59:clamp(h/850,.47,.74);
       c.translate(20+82*q,portrait?148:144*q+52);c.scale(q,q);
       navigatorDial(c,p,traffic);c.restore()

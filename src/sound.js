@@ -56,7 +56,29 @@ class Engine {
       this.voices.add(node);node.onended=()=>{this.voices.delete(node);env.disconnect()};
       node.start(start);node.stop(start+len+.01)
     };
-    if(name==='spark'){
+    if(name==='alert'){
+      for(let j=0;j<3;j++)play(j*.155,.24,440+j*110,440+j*110,.18)
+    }else if(name==='go'){
+      play(0,.83,63,271,.28);play(0,.93,180,5200,.46,true)
+    }else if(name==='kick'){
+      play(0,.68,176,29,.99);play(0,.57,3730,214,.99,true);
+      play(.095,.55,342,110,.16);play(.135,.7,750,3690,.54,true)
+    }else if(name==='spin'){
+      for(let j=0;j<3;j++){
+        const start=spinTime*(1-(1-j/3)**(1/1.68));
+        play(start,.58+j*.11,4630-j*620,210,.76,true);
+        play(start,.34,241-j*30,54,.35)
+      }
+    }else if(name==='finish'){
+      play(0,.33,144,43,.38);play(0,.46,1790,220,.38,true)
+    }else if(name==='clang'||name==='zap'){
+      play(0,.53,3210,77,.73,true);
+      play(.023,.34,name==='zap'?533:279,name==='zap'?44:891,.22)
+    }else if(name==='win'){
+      [392,494,587,784].forEach((n,j)=>play(j*.095,.55,n,n*1.01,.29))
+    }else if(name==='end'){
+      play(0,.34,392,304,.14);play(.13,.39,280,240,.12)
+    }else if(name==='spark'){
       const base=note*[1,1,1.25,1.5][value];
       play(0,.38,base,base*1.01,.24);play(.042,.26,base*2,base*2,.093)
     }else if(name==='lift'){
@@ -73,7 +95,7 @@ class Engine {
     }
   }
   update(p,paused){
-    const show=p.festival,events=show?.events;
+    const show=p.festival,events=[...(show?.events.splice(0)||[]),...(p.rush?.fx.events.splice(0)||[])];
     if(!this.ctx){if(events)events.length=0;return}
     const t=this.ctx.currentTime;
     const set=(node,x,k=.04)=>node.setTargetAtTime(x,t,k);
@@ -84,7 +106,7 @@ class Engine {
       this.voices.clear();return
     }
     if(events?.length){
-      for(const event of events)this.effect(event,show.reduced);
+      for(const event of events)this.effect(event,p.quiet);
       events.length=0
     }
     const hz=p.rpm/60,g=p.gas*(p.shift?.35:1);
@@ -96,7 +118,7 @@ class Engine {
     const heat=p.corner.heat*(p.quiet?.27:1),exit=p.corner.exit;
     if(exit>0&&!this.exiting)this.effect({name:'exit'},p.quiet);
     this.exiting=exit>0;
-    const wind=(show?.air||0)+(show?.draft||0)*.46+heat*.32+exit*.4;
+    const wind=(show?.air||0)+(show?.draft||0)*.46+heat*.32+exit*.4+(p.rush?.power||0)*.74;
     set(this.noises[0].gain,s*.28+wind*.23);set(this.noises[0].freq,220+s*790+wind*1490);
     set(this.noises[1].gain,p.skid*(p.quiet?.075:.16));
     set(this.noises[1].freq,1760+heat*680+sin(t*22)*122*heat);

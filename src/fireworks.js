@@ -12,11 +12,15 @@ function pulseColor(show){
 const flyingModels=new Map();
 function queueFlyingCars(objects,show,c,project){
   for(const f of show.flights){
-    const d=project(...flightCenter(f))[3];
-    if(d<=1)continue;
-    const key=f.type+f.paint;
+    queueModel(objects,f.type+f.paint,flightPose(f),c,project,
+      ()=>makeCar({upload:m=>m.data},f.paint,f.type,false,true).body)
+  }
+}
+function queueModel(objects,key,pose,c,project,build){
+    const d=project(...pose)[3];
+    if(d<=1)return;
     if(!flyingModels.has(key)){
-      const verts=makeCar({upload:m=>m.data},f.paint,f.type,false,true).body,faces=[];
+      const verts=build(),faces=[];
       for(let i=0;i<verts.length;i+=27){
         const points=[0,9,18].map(j=>verts.slice(i+j,i+j+3));
         const color=verts.slice(i+3,i+6).map(x=>floor(clamp(x,0,1)*255));
@@ -24,8 +28,15 @@ function queueFlyingCars(objects,show,c,project){
       }
       flyingModels.set(key,faces)
     }
-    objects.push({d,show:()=>{
-      const [x,y,z,yaw,pitch,roll]=flightPose(f);
+    // The software road is sorted in strips. Keep wheels above the
+    // strip under them, including a long limousine spanning two strips.
+    const bias=key==='hero'?d-.1:key==='limo'?4.4:key==='tank'?3.25:0;
+    objects.push({d:d-bias,show:()=>{
+      const [x,y,z,yaw,pitch,roll]=pose;
+      if(key==='hero'){
+        const [x0,y0,q]=project(x,y,z);
+        bloom(c,x0,y0,q*3.42,q*.97,'#000212');bloom(c,x0,y0,q*2.83,q*.67,'#010516')
+      }
       const u=cos(yaw),v=sin(yaw),s=sin(pitch),k=cos(pitch),a=cos(roll),b=sin(roll);
       const vertex=([i,j,h])=>{
         const X=i*a+j*b,Y=j*a-i*b,Z=h*k-Y*s;
@@ -45,7 +56,6 @@ function queueFlyingCars(objects,show,c,project){
       }
       c.restore()
     }})
-  }
 }
 function skyProject(cam,w,h){
   const u=cos(cam.yaw),v=sin(cam.yaw),s=sin(cam.pitch),k=cos(cam.pitch),f=cam.f*h*.5;

@@ -65,11 +65,13 @@ uniform vec3 spin;
 uniform vec2 glowSize;
 out vec2 uv;
 out vec3 tint;
+out vec3 modelPos;
 out vec3 world;
 out float depth;
 flat out int mat;
 vec2 rot(vec2 p,float a){return mat2(cos(a),-sin(a),sin(a),cos(a))*p;}
 void main(){
+  modelPos=position;
   vec3 p=position;
   p.xy=rot(p.xy,spin.z);
   p.yz=rot(p.yz,spin.y);
@@ -89,6 +91,8 @@ const sceneFS=`#version 300 es
 precision highp float;
 in vec2 uv;
 in vec3 tint;
+in vec3 modelPos;
+uniform vec3 spin;
 in vec3 world;
 in float depth;
 flat in int mat;
@@ -280,34 +284,59 @@ void main(){
     c=mix(c,vec3(.066,.093,.145)+sky*.065,line*fade*.82);
   }else if(mat==3){
     c*=texture(atlas,uv).rgb;
-  }else if(mat==4||mat==5){ // Clear-coat paint and tinted glass
+  }else if(mat==4||mat==5){ // Clear finish over a wider metallic lobe.
     vec3 n=normalize(cross(dFdx(world),dFdy(world)));
-    vec3 V=ray/dist;
-    if(dot(n,V)>0.)n=-n;
-    vec3 r=reflect(V,n);
-    float f=1.-sat(dot(n,-V));
-    float lit=pow(sat(dot(r,normalize(vec3(.112,.191,.975)))),64.);
-    vec3 sky=reflectedSky(r);
-    float across=uv.x;
-    float azimuth=atan(r.x,r.z);
-    float travel=world.z*.015+world.x*.009;
-    vec2 envUV=vec2(azimuth*.28+travel*.085,r.y*.34+uv.y*.026);
-    vec3 city=texture(windows,envUV).rgb;
-    float towers=fract(sin(floor((azimuth+travel)*8.))*514.93)*.68;
-    float strip=smoothstep(.92,1.,cos(5.*azimuth+travel*5.2+uv.y*.22));
+    vec3 incident=ray/dist;
+    if(dot(n,incident)>0.)n=-n;
+    // Bend the virtual surface a little between the hard panel creases.
+    vec3 local=modelPos;
+    vec3 curve=vec3(.064*local.x,.078*(local.y-.7),.023*local.z);
+    curve.xz=mat2(cos(spin.x),-sin(spin.x),sin(spin.x),cos(spin.x))*curve.xz;
+    n=normalize(n+curve);
+    vec3 r=reflect(incident,n);
+    float grazing=1.-sat(dot(n,-incident));
+    float fresnel=.04+.96*pow(grazing,5.);
+    vec3 light=normalize(vec3(.112,.191,.975));
+    float spec=sat(dot(r,light));
+    float az=atan(r.x,r.z);
+    float travel=.013*world.z+.009*world.x;
+    float building=fract(sin(floor(az*6.+travel))*514.93)*.49;
+    float skyline=1.-smoothstep(building-.025,building+.01,r.y);
+    vec3 city=texture(windows,vec2(az*.24+travel*.09,r.y*.52+local.y*.17)).rgb;
+    vec3 env=reflectedSky(r);
+    if(festival.x>.5)env=mix(env*vec3(.73,.74,1.13),vec3(.21,.23,.52),.18);
+    env+=skyline*city*.29;
+    // Moving light ribbons across glass and shoulders, in world coordinates.
+    float strip=cos(az*5.5+3.94*travel+1.45*local.x+.92*local.y);
+    float lightBox=1.-smoothstep(.037,.22,abs(r.y-.32));
+    vec3 lamps=mix(vec3(.53,.88,1.),vec3(1.,.71,.55),smoothstep(-.25,.25,r.x));
+    vec3 highlight=lamps*(.21+.48*lightBox)*smoothstep(.976,.999,strip)+vec3(1.,.82,.65)*pow(spec,210.);
     if(mat==4){
-      vec3 metal=sky*.29+city*.105+vec3(.21,.29,.37)*strip;
-      float key=.68+.23*max(0.,n.y)+.14*max(0.,n.x);
-      c=c*key*(.91+.14*uv.y)+metal*(.43+.77*f);
-      c+=vec3(.67,.42,.33)*lit;
-      c+=vec3(.05,.065,.095)*smoothstep(.71,.97,abs(across));
+      float key=.67+.25*max(0.,n.y)+.12*max(0.,n.x);
+      float occlusion=mix(.7,1.,smoothstep(.14,.76,local.y));
+      vec3 pearl=mix(vec3(1.04,.994,.967),vec3(.82,.98,1.14),smoothstep(.12,.83,grazing));
+      vec3 base=tint*pearl*(key+.085*smoothstep(.68,.99,strip))*occlusion;
+      base+=tint*vec3(.28,.24,.21)*pow(spec,13.);
+      // Flakes stay fixed to the part. Filter to a small average as the
+      // footprint starts to cover several particles, avoiding distant shimmer.
+      vec3 cell=local*61.;
+      float footprint=length(fwidth(cell));
+      float resolve=(1.-smoothstep(.6,2.42,footprint))*(1.-smoothstep(8.,20.,dist));
+      if(resolve>.001){
+        vec3 u=fract(floor(cell)*vec3(.11369,.13787,.09987));
+        u+=dot(u,u.yzx+19.19);
+        float grain=fract((u.x+u.y)*u.z);
+        float glint=smoothstep(.938,1.,grain)*smoothstep(.28,.96,cos(az*4.+grain*23.+r.y*3.));
+        base+=resolve*((grain-.5)*.045+.39*glint)*vec3(.92,.97,1.);
+      }
+      c=base*(1.-.63*fresnel)+env*(.23+.68*fresnel)+highlight*(.34+.58*fresnel);
     }else{
-      float mask=smoothstep(.25,.85,abs(across)*.26+uv.y*.78);
-      float silhouette=1.-smoothstep(towers-.01,towers+.009,uv.y-.14);
-      c=c*.77+mix(vec3(.11,.128,.22),vec3(.77,.44,.46),mask)*(.42+.36*f);
-      c*=1.-.47*silhouette;
-      c+=city*silhouette*.39+sky*.093+vec3(.09,.095,.11)*strip;
-      c+=lit*vec3(.81,.64,.45);
+      float skylineMask=1.-smoothstep(building-.025,building+.02,uv.y-.14);
+      float edge=smoothstep(.61,1.,abs(uv.x));
+      vec3 glass=tint*.59+mix(vec3(.06,.091,.175),vec3(.34,.18,.27),uv.y);
+      glass*=1.-.51*skylineMask;
+      glass+=skylineMask*city*.31;
+      c=glass*(.95-.28*edge)+env*(.22+.57*fresnel)+highlight*(.45+.45*fresnel);
     }
   }else if(mat==6){ // brake light
     c+=vec3(.26,.35,.17)*carData.x;
