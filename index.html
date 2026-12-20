@@ -321,6 +321,23 @@ const Tracks=(()=>{
     }
     return lots
   }
+  // Choose a test approach that frames roadside landmarks within the narrow
+  // mobile field of view. Facilities on the road itself start 110 m ahead.
+  function approachStart(road,p){
+    if(p.type==='point')return p.z;
+    if(!types[p.type].size)return max(0,p.z-110);
+    const x=road.at(p.z,p.d);
+    let score=Infinity,start=0;
+    for(let d=100;d<=480;d+=5){
+      const z=max(0,p.z-d);
+      if(z===p.z)break;
+      const angle=abs(Math.atan2(x-road.x(z),p.z-z)-road.dir(z));
+      const cost=abs(angle-.185)+.00026*(p.z-z)+max(0,p.v/(p.z-z)-.40);
+      if(cost<score){start=z;score=cost}
+      if(z===0)break
+    }
+    return start
+  }
   function load(data){
     const road=compile(data),check=inspect(data,road);
     if(check.issue)throw Error(check.issue.message);
@@ -344,10 +361,10 @@ const Tracks=(()=>{
     return '#map='+raw+'&at='+wrap(round(at))
   }
   return {step,count,length,block,wrap,gap,zone,districts,terrain,types,blank,parse,compile,
-    inspect,visible,parcels,trip,link,clamp}
+    inspect,visible,parcels,trip,link,clamp,approachStart}
 })();
 
-const bayMap={"version":1,"points":[[0,0],[22,3],[80,4],[104,0],[80,-2],[75,1],[72,2],[-8,0],[-65,-2],[-8,1],[72,4],[93,5],[56,6],[36,7],[21,7],[8,6],[-4,5],[-22,3],[-80,1],[-103,-2],[-60,-2],[5,1],[39,3],[43,4],[2,2],[-20,1],[16,3],[68,3],[76,0],[22,-1]],"areas":[0,1,2,3,0],"items":[{"type":"beacon","z":214,"d":-89,"v":64},{"type":"sign","z":75,"d":0,"v":0},{"type":"building","z":146,"d":66,"v":26},{"type":"building","z":288,"d":-98,"v":29},{"type":"sign","z":618,"d":0,"v":1},{"type":"overpass","z":823,"d":0,"v":13},{"type":"building","z":979,"d":-55,"v":96},{"type":"building","z":1038,"d":63,"v":114},{"type":"sign","z":1325,"d":0,"v":2},{"type":"overpass","z":1570,"d":0,"v":18},{"type":"building","z":1682,"d":80,"v":68},{"type":"bridge","z":1945,"d":0,"v":40},{"type":"bridge","z":2160,"d":0,"v":53},{"type":"bridge","z":2375,"d":0,"v":40},{"type":"sign","z":2560,"d":0,"v":3},{"type":"beacon","z":2900,"d":84,"v":76},{"type":"sign","z":3160,"d":0,"v":3},{"type":"sign","z":3492,"d":0,"v":4},{"type":"overpass","z":3660,"d":0,"v":16},{"type":"building","z":3780,"d":-55,"v":65},{"type":"building","z":3820,"d":-62,"v":98},{"type":"overpass","z":3920,"d":0,"v":13},{"type":"overpass","z":4020,"d":0,"v":22},{"type":"building","z":4150,"d":58,"v":54},{"type":"sign","z":4310,"d":0,"v":0}]};
+const bayMap={"version":1,"points":[[0,0],[22,3],[80,4],[104,0],[80,-2],[75,1],[72,2],[-8,0],[-65,-2],[-8,1],[72,4],[93,5],[56,6],[36,7],[21,7],[8,6],[-4,5],[-22,3],[-80,1],[-103,-2],[-60,-2],[5,1],[39,3],[43,4],[2,2],[-20,1],[16,3],[68,3],[76,0],[22,-1]],"areas":[0,1,2,3,0],"items":[{"type":"beacon","z":224,"d":-87,"v":64},{"type":"sign","z":75,"d":0,"v":0},{"type":"building","z":146,"d":66,"v":26},{"type":"building","z":288,"d":-98,"v":29},{"type":"sign","z":618,"d":0,"v":1},{"type":"overpass","z":823,"d":0,"v":13},{"type":"building","z":979,"d":-55,"v":96},{"type":"building","z":1038,"d":63,"v":114},{"type":"sign","z":1325,"d":0,"v":2},{"type":"overpass","z":1570,"d":0,"v":18},{"type":"building","z":1682,"d":80,"v":68},{"type":"bridge","z":1945,"d":0,"v":40},{"type":"bridge","z":2160,"d":0,"v":53},{"type":"bridge","z":2375,"d":0,"v":40},{"type":"sign","z":2560,"d":0,"v":3},{"type":"beacon","z":2900,"d":84,"v":76},{"type":"sign","z":3160,"d":0,"v":3},{"type":"sign","z":3492,"d":0,"v":4},{"type":"overpass","z":3660,"d":0,"v":16},{"type":"building","z":3780,"d":-55,"v":65},{"type":"building","z":3820,"d":-62,"v":98},{"type":"overpass","z":3920,"d":0,"v":13},{"type":"overpass","z":4020,"d":0,"v":22},{"type":"building","z":4150,"d":58,"v":54},{"type":"sign","z":4310,"d":0,"v":0}]};
 
 // vehicle.js
 // Steering sign convention on the road plane: +x right, +z forward,
@@ -1291,20 +1308,28 @@ function elevated(m,fx,z,height){
   for(let i=-144;i<144;i+=12){
     m.quad(p(i,0,-5),p(i+12,0,-5),p(i+12,0,5),p(i,0,5),'#141a34');
     m.quad(p(i,0,-5),p(i+12,0,-5),p(i+12,2.1,-5),p(i,2.1,-5),'#444559');
+    m.quad(p(i,0,5),p(i+12,0,5),p(i+12,2.1,5),p(i,2.1,5),'#434358');
     m.beam(p(i,1.74,-5.16),p(i+12,1.74,-5.16),.18,'#ffa168');
     m.beam(p(i,.55,-5.16),p(i+12,.55,-5.16),.12,'#a283ac');
-    if(i&&i%36===0)m.box(...p(i,-32,0),3,64,5,'#292940');
+    if(i&&i%36===0)m.box(...p(i,-40,0),3,80,5,'#292940');
     m.beam(p(i,0,-4.85),p(i,0,4.85),.54,'#1f2239');
     fx.halo(...p(i,1.7,-5.3),1.6,'#ffa263')
   }
+  m.box(...p(144,-40,0),3,80,5,'#292940');
 }
 function cableBridge(m,fx,z,height){
   for(let side of [-1,1]){
     const p=(u,h)=>point(z+u,side*(8.84+abs(u)*.045),h<0?h:h*height/42);
-    m.beam(p(0,-28),p(0,42),1.43,'#918599',0,2.1);
+    m.beam(p(0,-45),p(0,42),1.43,'#918599',0,2.1);
     m.beam(p(-1.09,4),p(-1.09,41.7),.24,'#ff9f92');
-    for(let n=1;n<=8;n++)for(let dir of [-1,1])
-      m.beam(p(0,41-n*1.16),p(dir*n*7,.5),.131,'#f8cdb6');
+    for(let n=1;n<=8;n++)for(let dir of [-1,1]){
+      const t=dir*n*7,last=t-dir*7;
+      // Anchor every stay to an outrigger tied to the edge girder.
+      m.beam(p(0,41-n*1.16),p(t,.5),.131,'#f8cdb6');
+      m.beam(p(last,-.37),p(t,-.37),.7,'#645568',0,.9);
+      m.beam(point(z+t,side*7,-.57),p(t,-.57),.72,'#7c7181',0,.82);
+      m.beam(p(t,-.28),p(t,.75),.61,'#ffab85');
+    }
     fx.halo(...p(0,42.5),2.89,'#ff314f')
   }
   for(let level of [13,34,40]){
@@ -1330,7 +1355,7 @@ function buildBlock(gpu,i){
   // A continuous central viaduct and piers below the carriageway.
   for(let a=z;a<z+BLOCK;a+=12){
     m.beam(point(a,0,-1),point(a+12,0,-1),14.18,'#31354c',0,1.46);
-    if(a%60===0)m.box(...point(a,0,-14),4.3,27,4.8,'#35394c')
+    if(a%60===0)m.box(...point(a,0,-22),4.3,43,4.8,'#35394c')
   }
   const zone=journey.data.areas[zoneIndex(z+90)];
   m.quad([-850,-21,z],[1080,-21,z],[1080,-21,z+BLOCK],[-850,-21,z+BLOCK],'#2e325d',11);

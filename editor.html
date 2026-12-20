@@ -346,6 +346,23 @@ const Tracks=(()=>{
     }
     return lots
   }
+  // Choose a test approach that frames roadside landmarks within the narrow
+  // mobile field of view. Facilities on the road itself start 110 m ahead.
+  function approachStart(road,p){
+    if(p.type==='point')return p.z;
+    if(!types[p.type].size)return max(0,p.z-110);
+    const x=road.at(p.z,p.d);
+    let score=Infinity,start=0;
+    for(let d=100;d<=480;d+=5){
+      const z=max(0,p.z-d);
+      if(z===p.z)break;
+      const angle=abs(Math.atan2(x-road.x(z),p.z-z)-road.dir(z));
+      const cost=abs(angle-.185)+.00026*(p.z-z)+max(0,p.v/(p.z-z)-.40);
+      if(cost<score){start=z;score=cost}
+      if(z===0)break
+    }
+    return start
+  }
   function load(data){
     const road=compile(data),check=inspect(data,road);
     if(check.issue)throw Error(check.issue.message);
@@ -369,10 +386,10 @@ const Tracks=(()=>{
     return '#map='+raw+'&at='+wrap(round(at))
   }
   return {step,count,length,block,wrap,gap,zone,districts,terrain,types,blank,parse,compile,
-    inspect,visible,parcels,trip,link,clamp}
+    inspect,visible,parcels,trip,link,clamp,approachStart}
 })();
 
-const bayMap={"version":1,"points":[[0,0],[22,3],[80,4],[104,0],[80,-2],[75,1],[72,2],[-8,0],[-65,-2],[-8,1],[72,4],[93,5],[56,6],[36,7],[21,7],[8,6],[-4,5],[-22,3],[-80,1],[-103,-2],[-60,-2],[5,1],[39,3],[43,4],[2,2],[-20,1],[16,3],[68,3],[76,0],[22,-1]],"areas":[0,1,2,3,0],"items":[{"type":"beacon","z":214,"d":-89,"v":64},{"type":"sign","z":75,"d":0,"v":0},{"type":"building","z":146,"d":66,"v":26},{"type":"building","z":288,"d":-98,"v":29},{"type":"sign","z":618,"d":0,"v":1},{"type":"overpass","z":823,"d":0,"v":13},{"type":"building","z":979,"d":-55,"v":96},{"type":"building","z":1038,"d":63,"v":114},{"type":"sign","z":1325,"d":0,"v":2},{"type":"overpass","z":1570,"d":0,"v":18},{"type":"building","z":1682,"d":80,"v":68},{"type":"bridge","z":1945,"d":0,"v":40},{"type":"bridge","z":2160,"d":0,"v":53},{"type":"bridge","z":2375,"d":0,"v":40},{"type":"sign","z":2560,"d":0,"v":3},{"type":"beacon","z":2900,"d":84,"v":76},{"type":"sign","z":3160,"d":0,"v":3},{"type":"sign","z":3492,"d":0,"v":4},{"type":"overpass","z":3660,"d":0,"v":16},{"type":"building","z":3780,"d":-55,"v":65},{"type":"building","z":3820,"d":-62,"v":98},{"type":"overpass","z":3920,"d":0,"v":13},{"type":"overpass","z":4020,"d":0,"v":22},{"type":"building","z":4150,"d":58,"v":54},{"type":"sign","z":4310,"d":0,"v":0}]};
+const bayMap={"version":1,"points":[[0,0],[22,3],[80,4],[104,0],[80,-2],[75,1],[72,2],[-8,0],[-65,-2],[-8,1],[72,4],[93,5],[56,6],[36,7],[21,7],[8,6],[-4,5],[-22,3],[-80,1],[-103,-2],[-60,-2],[5,1],[39,3],[43,4],[2,2],[-20,1],[16,3],[68,3],[76,0],[22,-1]],"areas":[0,1,2,3,0],"items":[{"type":"beacon","z":224,"d":-87,"v":64},{"type":"sign","z":75,"d":0,"v":0},{"type":"building","z":146,"d":66,"v":26},{"type":"building","z":288,"d":-98,"v":29},{"type":"sign","z":618,"d":0,"v":1},{"type":"overpass","z":823,"d":0,"v":13},{"type":"building","z":979,"d":-55,"v":96},{"type":"building","z":1038,"d":63,"v":114},{"type":"sign","z":1325,"d":0,"v":2},{"type":"overpass","z":1570,"d":0,"v":18},{"type":"building","z":1682,"d":80,"v":68},{"type":"bridge","z":1945,"d":0,"v":40},{"type":"bridge","z":2160,"d":0,"v":53},{"type":"bridge","z":2375,"d":0,"v":40},{"type":"sign","z":2560,"d":0,"v":3},{"type":"beacon","z":2900,"d":84,"v":76},{"type":"sign","z":3160,"d":0,"v":3},{"type":"sign","z":3492,"d":0,"v":4},{"type":"overpass","z":3660,"d":0,"v":16},{"type":"building","z":3780,"d":-55,"v":65},{"type":"building","z":3820,"d":-62,"v":98},{"type":"overpass","z":3920,"d":0,"v":13},{"type":"overpass","z":4020,"d":0,"v":22},{"type":"building","z":4150,"d":58,"v":54},{"type":"sign","z":4310,"d":0,"v":0}]};
 
 // draft.js
 // The same edit operations drive pointer gestures, numeric fields, undo and export.
@@ -658,10 +675,7 @@ function home(){
   queue()
 }
 function refreshLots(){lots=Tracks.parcels(model.data,model.road)}
-function departure(){
-  const p=model.current;
-  return p.type==='point'?p.z:max(0,p.z-110)
-}
+function departure(){return Tracks.approachStart(model.road,model.current)}
 function sync(){
   const p=model.current,stats=model.stats;
   el('km').textContent=(stats.distance/1000).toFixed(2)+' km';
@@ -678,6 +692,7 @@ function sync(){
   el('feedback').textContent=stats.issue?stats.issue.z+' m　'+stats.issue.message:
     '配置チェック済み　'+(stats.distance/1000).toFixed(2)+' km';
   el('from').textContent='試走の開始地点　'+departure()+' m';
+  el('test').title=departure()+' mから試走する';
   fields.forEach(({key,input,range})=>{
     if(input!==document.activeElement)input.value=String(p[key]);
     if(range)range.value=String(p[key])

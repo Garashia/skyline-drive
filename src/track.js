@@ -154,6 +154,23 @@ const Tracks=(()=>{
     }
     return lots
   }
+  // Choose a test approach that frames roadside landmarks within the narrow
+  // mobile field of view. Facilities on the road itself start 110 m ahead.
+  function approachStart(road,p){
+    if(p.type==='point')return p.z;
+    if(!types[p.type].size)return max(0,p.z-110);
+    const x=road.at(p.z,p.d);
+    let score=Infinity,start=0;
+    for(let d=100;d<=480;d+=5){
+      const z=max(0,p.z-d);
+      if(z===p.z)break;
+      const angle=abs(Math.atan2(x-road.x(z),p.z-z)-road.dir(z));
+      const cost=abs(angle-.185)+.00026*(p.z-z)+max(0,p.v/(p.z-z)-.40);
+      if(cost<score){start=z;score=cost}
+      if(z===0)break
+    }
+    return start
+  }
   function load(data){
     const road=compile(data),check=inspect(data,road);
     if(check.issue)throw Error(check.issue.message);
@@ -177,5 +194,5 @@ const Tracks=(()=>{
     return '#map='+raw+'&at='+wrap(round(at))
   }
   return {step,count,length,block,wrap,gap,zone,districts,terrain,types,blank,parse,compile,
-    inspect,visible,parcels,trip,link,clamp}
+    inspect,visible,parcels,trip,link,clamp,approachStart}
 })();

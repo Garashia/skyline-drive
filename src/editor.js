@@ -50,10 +50,7 @@ function home(){
   queue()
 }
 function refreshLots(){lots=Tracks.parcels(model.data,model.road)}
-function departure(){
-  const p=model.current;
-  return p.type==='point'?p.z:max(0,p.z-110)
-}
+function departure(){return Tracks.approachStart(model.road,model.current)}
 function sync(){
   const p=model.current,stats=model.stats;
   el('km').textContent=(stats.distance/1000).toFixed(2)+' km';
@@ -70,6 +67,7 @@ function sync(){
   el('feedback').textContent=stats.issue?stats.issue.z+' m　'+stats.issue.message:
     '配置チェック済み　'+(stats.distance/1000).toFixed(2)+' km';
   el('from').textContent='試走の開始地点　'+departure()+' m';
+  el('test').title=departure()+' mから試走する';
   fields.forEach(({key,input,range})=>{
     if(input!==document.activeElement)input.value=String(p[key]);
     if(range)range.value=String(p[key])

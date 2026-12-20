@@ -128,20 +128,28 @@ function elevated(m,fx,z,height){
   for(let i=-144;i<144;i+=12){
     m.quad(p(i,0,-5),p(i+12,0,-5),p(i+12,0,5),p(i,0,5),'#141a34');
     m.quad(p(i,0,-5),p(i+12,0,-5),p(i+12,2.1,-5),p(i,2.1,-5),'#444559');
+    m.quad(p(i,0,5),p(i+12,0,5),p(i+12,2.1,5),p(i,2.1,5),'#434358');
     m.beam(p(i,1.74,-5.16),p(i+12,1.74,-5.16),.18,'#ffa168');
     m.beam(p(i,.55,-5.16),p(i+12,.55,-5.16),.12,'#a283ac');
-    if(i&&i%36===0)m.box(...p(i,-32,0),3,64,5,'#292940');
+    if(i&&i%36===0)m.box(...p(i,-40,0),3,80,5,'#292940');
     m.beam(p(i,0,-4.85),p(i,0,4.85),.54,'#1f2239');
     fx.halo(...p(i,1.7,-5.3),1.6,'#ffa263')
   }
+  m.box(...p(144,-40,0),3,80,5,'#292940');
 }
 function cableBridge(m,fx,z,height){
   for(let side of [-1,1]){
     const p=(u,h)=>point(z+u,side*(8.84+abs(u)*.045),h<0?h:h*height/42);
-    m.beam(p(0,-28),p(0,42),1.43,'#918599',0,2.1);
+    m.beam(p(0,-45),p(0,42),1.43,'#918599',0,2.1);
     m.beam(p(-1.09,4),p(-1.09,41.7),.24,'#ff9f92');
-    for(let n=1;n<=8;n++)for(let dir of [-1,1])
-      m.beam(p(0,41-n*1.16),p(dir*n*7,.5),.131,'#f8cdb6');
+    for(let n=1;n<=8;n++)for(let dir of [-1,1]){
+      const t=dir*n*7,last=t-dir*7;
+      // Anchor every stay to an outrigger tied to the edge girder.
+      m.beam(p(0,41-n*1.16),p(t,.5),.131,'#f8cdb6');
+      m.beam(p(last,-.37),p(t,-.37),.7,'#645568',0,.9);
+      m.beam(point(z+t,side*7,-.57),p(t,-.57),.72,'#7c7181',0,.82);
+      m.beam(p(t,-.28),p(t,.75),.61,'#ffab85');
+    }
     fx.halo(...p(0,42.5),2.89,'#ff314f')
   }
   for(let level of [13,34,40]){
@@ -167,7 +175,7 @@ function buildBlock(gpu,i){
   // A continuous central viaduct and piers below the carriageway.
   for(let a=z;a<z+BLOCK;a+=12){
     m.beam(point(a,0,-1),point(a+12,0,-1),14.18,'#31354c',0,1.46);
-    if(a%60===0)m.box(...point(a,0,-14),4.3,27,4.8,'#35394c')
+    if(a%60===0)m.box(...point(a,0,-22),4.3,43,4.8,'#35394c')
   }
   const zone=journey.data.areas[zoneIndex(z+90)];
   m.quad([-850,-21,z],[1080,-21,z],[1080,-21,z+BLOCK],[-850,-21,z+BLOCK],'#2e325d',11);

@@ -88,3 +88,30 @@ test('every generated facade clears the roadway, hand-placed lots and other faca
       assert.ok(Tracks.gap(b.z,c.z)>(b.d+c.d)/2||Math.abs(b.x-c.x)>(b.w+c.w)/2)
   }
 });
+test('the two observation towers appear ahead within the portrait test-drive view',()=>{
+  const towers=bayMap.items.filter(p=>p.type==='beacon');
+  assert.equal(towers.length,2);
+  for(const p of towers){
+    const z=Tracks.approachStart(road,p);
+    assert.ok(z>=0&&z<p.z);
+    const bearing=Math.atan2(road.at(p.z,p.d)-road.x(z),p.z-z);
+    assert.ok(Math.abs(bearing-road.dir(z))<.27);
+  }
+});
+test('the WebGL tower plinth spans from below sea level to all six feet',()=>{
+  const {beacon}=new Function(src+'\n'+read('src/graphics.js')+';'+read('src/city.js')+';return {beacon}')();
+  for(const p of bayMap.items.filter(item=>item.type==='beacon')){
+    const boxes=[],feet=[];
+    const m={box:(x,y,z,w,h,d)=>boxes.push({x,y,z,w,h,d}),quad(){},
+      beam:(a,b,w)=>{if(w===.72&&a[1]===-2)feet.push(a)}};
+    beacon(m,{halo(){}},p.z,road.at(p.z,p.d),p.v);
+    const [foundation,deck]=boxes;
+    assert.ok(foundation.y-foundation.h/2<=-21);
+    assert.ok(foundation.y+foundation.h/2>=deck.y-deck.h/2);
+    assert.equal(feet.length,6);
+    for(const [x,y,z] of feet){
+      assert.ok(Math.abs(x-deck.x)<deck.w/2&&Math.abs(z-deck.z)<deck.d/2);
+      assert.ok(Math.abs(y-(deck.y+deck.h/2))<.01)
+    }
+  }
+});
