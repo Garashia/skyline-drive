@@ -49,7 +49,7 @@ function gauge(c,car){
   label(c,'km',49,72,10,'#dae7ff','bold','right')
 }
 function navigatorDial(c,p,traffic){
-  const a=road.dir(p.z),heading=angle(p.yaw-a);
+  const a=p.nav?.a??road.dir(p.z),heading=angle(p.yaw-a);
   const local=(x,z)=>[.245*((x-p.x)*cos(a)-(z-p.z)*sin(a)),34-.245*((z-p.z)*cos(a)+(x-p.x)*sin(a))];
   circle(c,0,0,82,'#07152abf','#bed5eb5e',1);
   circle(c,0,0,78,null,'#e3eeff23',1);
@@ -61,6 +61,15 @@ function navigatorDial(c,p,traffic){
     line(c,x,-220,x,220,'#94b7e319');line(c,-220,y,220,y,'#94b7e319')
   }
   c.restore();
+  if(p.nav){
+    for(const e of network.edges){
+      c.beginPath();
+      for(const q of e.pts)c.lineTo(...local(q.x,q.z));
+      c.lineWidth=7;c.strokeStyle='#091728';c.stroke();
+      c.lineWidth=4;c.strokeStyle=e.turns?'#ffac5d':e.id===p.nav.id?aqua:'#82a7c9';c.stroke()
+    }
+    for(const n of network.nodes)if(n.out.length>1)circle(c,...local(n.x,n.z),4,white,ink);
+  }else{
   c.beginPath();
   for(let i=-210;i<=540;i+=5){
     const z=p.z+i;
@@ -68,6 +77,7 @@ function navigatorDial(c,p,traffic){
   }
   for(const [width,col] of [[15,'#101d36'],[11,'#67849f'],[8,'#324a63'],[3,aqua]]){
     c.lineWidth=width;c.strokeStyle=col;c.stroke();
+  }
   }
   if(traffic)for(const car of traffic.cars){
     let [x,y]=local(car.x,car.z);
@@ -82,7 +92,7 @@ function navigatorDial(c,p,traffic){
     line(c,76*cos(t),76*sin(t),79*cos(t),79*sin(t),i%5===0?white:'#b9d4f154',i%5===0?2:1)
   }
   rect(c,-25,-73,50,18,8,'#0b182adc');
-  label(c,'400 m',0,-63,11,'#ddedff');
+  label(c,p.nav?Math.round(p.nav.y)+' m':'400 m',0,-63,11,'#ddedff');
 }
 function cockpit(c,w,h,p){
   const q=min(w/860,h/600);

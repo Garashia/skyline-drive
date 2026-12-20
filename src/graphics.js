@@ -99,7 +99,17 @@ function makeTextures(){
   fill(a,'#102533',0,1700,1024,310);
   print(a,'B A Y    L I N E',512,1817,'bold 95px Arial','#92ffff');
   print(a,'湾   岸   高   速   道   路',512,1942,'bold 64px '+chars);
-  fill(w,'#040814',0,0,1024,1024);
+  if(network)for(let i=0;i<2;i++)for(let j=0;j<2;j++){
+    const x=1040+j*504,y=1510+i*245;
+    fill(a,i?'#a2421f':'#05675e',x,y,490,190);
+    frame(a,x+6,y+6,478,178,6,'#fffae9',5);
+    print(a,i?'螺旋':['左ルート','右ルート'][j],x+245,y+66,'bold 62px '+chars);
+    print(a,i?'SPIRAL':j?'RIGHT':'LEFT',x+245,y+143,'bold 37px Arial');
+    a.save();a.translate(x+(j?426:64),y+96);a.scale(j?1:-1,1);
+    a.beginPath();a.moveTo(-23,42);a.lineTo(-23,0);a.lineTo(21,-44);a.lineTo(-17,-44);a.moveTo(21,-44);a.lineTo(21,-5);
+    a.lineWidth=13;a.strokeStyle=white;a.stroke();a.restore()
+  }
+  fill(w,'#040814' ,0,0,1024,1024);
   for(let j=0;j<64;j++){
     const lit=rnd()>.19, intensity=.38+rnd()*.61;
     const cool=rnd()>.34;

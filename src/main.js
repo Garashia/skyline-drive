@@ -4,14 +4,20 @@ const hudCanvas=el('hud'),hud=hudCanvas.getContext('2d');
 const menu=el('menu'),engine=new Engine(),car=new Car();
 car.reset(journey.start);
 let traffic=new Traffic(car.z),world;
-if(journey.custom){
-  el('edit').href='./editor.html'+Tracks.link(journey.data,journey.start);
+if(network){
+  el('edit').href='./editor.html'+(courseHash==='#spiral'?'#spiral':Routes.encode(network.data,network.first));
+  el('edit').textContent='立体マップを編集 ↗';
+  el('code').textContent='3D';
+  el('mapTitle').textContent=courseHash==='#spiral'?'環状線':'試走中';
+}else if(journey.custom){
+  el('edit').href='./b7.html'+Tracks.link(journey.data,journey.start);
   el('mapTitle').textContent='試走中';
   el('edit').textContent='編集に戻る ↗';
 }
-if(journey.invalid)notify('マップを読み込めません。通常コースで開始します');
+
 let w=0,h=0,ratio=1,timer=0,remain=0,last=0,paused=false,camera=0,mobile=false,started=false;
 let toastTimer=0,frameTime=16.7,quality=1,lastQualityChange=-5,lastDraw=0;
+if(journey.invalid||!network&&(courseHash.startsWith('#road=')||courseHash==='#spiral'))notify('マップを読み込めません。通常コースで開始します');
 const held=new Set(),pointers=new Map(),buttons=Array.from(document.querySelectorAll('[data-drive]'));
 const driveKeys={ArrowUp:'gas',KeyW:'gas',ArrowDown:'brake',KeyS:'brake',Space:'brake',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
 const down=key=>[...held].some(code=>driveKeys[code]===key)||[...pointers.values()].includes(key);
@@ -66,7 +72,7 @@ function shiftDirection(){
   el('gear').textContent=car.reverse?'R ⇄ D':'D ⇄ R';
 }
 function reset(fromStart=false){
-  release();car.reset(fromStart?journey.start:car.z);
+  release();car.reset(fromStart?journey.start:car.z,fromStart);
   if(traffic)traffic=new Traffic(car.z);
   if(fromStart){car.distance=0;timer=0;started=false}
   world.look=car.yaw;remain=0;
@@ -94,7 +100,7 @@ function curveSwitch(){
   switchOption('curve',car.curveAssist,true);
   if(!paused)notify('カーブ減速 '+(car.curveAssist?'ON':'OFF'));
 }
-car.curveAssist=preference('curve',false);
+car.curveAssist=preference('curve',!!network);
 let reliefOn=preference('relief',true);
 switchOption('curve',car.curveAssist,false);switchOption('relief',reliefOn,false);
 el('curve').onclick=curveSwitch;
@@ -163,7 +169,7 @@ function draw(dt){
   world.relief=reliefOn;
   world.render(car,traffic,worldCanvas.width,worldCanvas.height,timer,dt,camera);
   drawHud(hud,w,h,{car,traffic,camera,time:timer,mobile,started,paused});
-  const place=districts[zoneIndex(car.z)][2];
+  const place=network?levelInfo(car):districts[zoneIndex(car.z)][2];
   if(el('district').textContent!==place)el('district').textContent=place;
   el('gear').hidden=car.speed>.05;
   el('start').hidden=started||abs(car.steer)>.0001;

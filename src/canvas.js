@@ -200,8 +200,9 @@ class SoftwareRoad{
     this.buffer=makeCanvas(1,1);
   }
   draw(c,cam,w,h,f,horizon,relief){
-    const sn=sin(cam.yaw),cs=cos(cam.yaw),grade=road.grade(cam.z),eye=cam.y-road.y(cam.z);
-    const start=max(0,floor(horizon+f*(eye/58-grade*cs)));
+    const sn=sin(cam.yaw),cs=cos(cam.yaw),grade=cam.surface?.grade??road.grade(cam.z),eye=cam.y-(cam.surface?.y??road.y(cam.z));
+    const dir=cam.surface?.dir??0,dx=sin(dir),dz=cos(dir);
+    const start=max(0,floor(horizon+f*(eye/58-grade*(sn*dx+cs*dz))));
     if(start>=h)return;
     const width=min(700,Math.ceil(w*.84)),height=min(310,Math.ceil((h-start)*width/w));
     const buffer=this.buffer;
@@ -213,14 +214,14 @@ class SoftwareRoad{
     const tx=.965925826,tz=.258819045,size=this.map.width/3.2;
     const u0=(cam.x*tx-cam.z*tz)*size,v0=(cam.x*tz+cam.z*tx)*size;
     const sunX=angle(.319-cam.yaw),sunFacing=max(0,cos(sunX));
-    const a=cam.yaw-road.dir(cam.z),roadX=road.offset(cam.x,cam.z),rightX=cos(a),aheadX=sin(a);
+    const a=cam.yaw-(cam.surface?.dir??road.dir(cam.z)),roadX=cam.surface?.offset??road.offset(cam.x,cam.z),rightX=cos(a),aheadX=sin(a);
     const sx=w/(width*f),sy=(h-start)/(height*f);
     let offset=0;
     for(let row=0;row<height;row++){
       const down=(start-horizon)/f+(row+.5)*sy;
       for(let col=0;col<width;col++,offset+=4){
         const right=(col+.5-width*.5)*sx,rx=sn+cs*right,rz=cs-sn*right;
-        const slope=down+grade*rz;
+        const slope=down+grade*(rx*dx+rz*dz);
         if(slope<eye/57){data[offset+3]=0;continue}
         const depth=eye/slope,close=clamp((18-depth)*.09,0,1);
         const du=(rx*tx-rz*tz)*size,dv=(rx*tz+rz*tx)*size;
@@ -283,6 +284,7 @@ class CanvasWorld{
     }
   }
   render(p,traffic,w,h,time,dt,camera){
+    if(p.nav)return drawNetworkCanvas(this,p,traffic,w,h,time,dt,camera);
     const c=this.c,cam=cameraPose(this,p,w,h,time,dt,camera);
     const sn=sin(cam.yaw),cs=cos(cam.yaw),f=cam.f*.5*h,half=w*.5;
     const horizon=citySky(c,cam,w,h,f,this.art);
@@ -314,26 +316,7 @@ class CanvasWorld{
       const [x,y,q,d]=project(X,-2,item.z);
       if(d<7||d>690||x<-q*12||x>w+q*12)continue;
       structures.push({d,show:()=>{
-        c.save();c.translate(x,y);c.scale(q,q);
-        c.globalAlpha=clamp(1-(d-68)/660,.05,1);
-        c.fillStyle='#33344d';c.fillRect(-11,0,22,20);
-        c.fillStyle='#ff9975';c.fillRect(-11.7,0,23.4,.65);
-        c.scale(1,item.v/62);
-        const bands=[[9,0],[4,21],[2.7,37],[1.2,49]];
-        for(let side of [-1,1]){
-          for(let j=0;j<3;j++){
-            const [r,h]=bands[j],[R,H]=bands[j+1];
-            line(c,side*r,-h,side*R,-H,'#b8485e',1.08);
-            line(c,side*r,-h,-side*R,-H,'#f8967c',.38);
-            line(c,side*r*.51,-h,side*R*.51,-H,'#fa976b',.48)
-          }
-        }
-        line(c,0,-47,0,-62,'#f2b995',.66);
-        for(const [r,h,col] of [[5,25,'#f69571'],[6,36,'#ff9663'],[6,38,'#291e44'],[6.4,39,'#66f3ee'],[4.5,41,'#402843']]){
-          c.fillStyle=col;c.fillRect(-r,-h,r*2,1.6)
-        }
-        bloom(c,0,-62,2.6,2.6,'#ff2b41');circle(c,0,-62,.44,'#ff6661');
-        c.restore()
+        paintBeacon(c,x,y,q,d,item)
       }})
     }
     structures.sort((a,b)=>b.d-a.d).forEach(t=>t.show());
@@ -493,4 +476,26 @@ class CanvasWorld{
       paintHero(c,p,x,y+size*77,size,time)
     }
   }
+}
+function paintBeacon(c,x,y,q,d,item){
+        c.save();c.translate(x,y);c.scale(q,q);
+        c.globalAlpha=clamp(1-(d-68)/660,.05,1);
+        c.fillStyle='#33344d';c.fillRect(-11,0,22,20);
+        c.fillStyle='#ff9975';c.fillRect(-11.7,0,23.4,.65);
+        c.scale(1,item.v/62);
+        const bands=[[9,0],[4,21],[2.7,37],[1.2,49]];
+        for(let side of [-1,1]){
+          for(let j=0;j<3;j++){
+            const [r,h]=bands[j],[R,H]=bands[j+1];
+            line(c,side*r,-h,side*R,-H,'#b8485e',1.08);
+            line(c,side*r,-h,-side*R,-H,'#f8967c',.38);
+            line(c,side*r*.51,-h,side*R*.51,-H,'#fa976b',.48)
+          }
+        }
+        line(c,0,-47,0,-62,'#f2b995',.66);
+        for(const [r,h,col] of [[5,25,'#f69571'],[6,36,'#ff9663'],[6,38,'#291e44'],[6.4,39,'#66f3ee'],[4.5,41,'#402843']]){
+          c.fillStyle=col;c.fillRect(-r,-h,r*2,1.6)
+        }
+        bloom(c,0,-62,2.6,2.6,'#ff2b41');circle(c,0,-62,.44,'#ff6661');
+        c.restore()
 }

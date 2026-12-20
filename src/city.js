@@ -39,8 +39,8 @@ function asphalt(mesh,fx,start){
     }
   }
 }
-function streetlight(m,fx,z,side){
-  const p=(x,y)=>point(z,x*side,y);
+function streetlight(m,fx,z,side,frame){
+  const p=(x,y)=>frame?Routes.vec(frame,x*side,y):point(z,x*side,y);
   m.beam(p(7.27,.14),p(7.27,5.85),.138,'#414966');
   m.beam(p(7.27,5.82),p(6.29,6.94),.14,'#414966');
   m.beam(p(6.29,6.91),p(4.47,7.15),.165,'#5b6176',0,.22);
@@ -50,8 +50,8 @@ function streetlight(m,fx,z,side){
   fx.halo(...p(5.23,6.88),1.67,'#8defff');
   fx.halo(...p(4.71,6.94),.68,'#fff4cd')
 }
-function gantry(m,fx,z,destination){
-  const p=(x,y,off=0)=>point(z+off,x,y);
+function gantry(m,fx,z,destination,frame){
+  const p=(x,y,off=0)=>frame?Routes.vec(frame,x,y,off):point(z+off,x,y);
   for(let s of [-1,1]){
     m.beam(p(7.46*s,-.55),p(7.46*s,6.52),.36,'#555470');
     m.beam(p(7.46*s,4.23),p(5.6*s,6.18),.21,'#56536c');
@@ -67,6 +67,11 @@ function gantry(m,fx,z,destination){
       fx.halo(...p(x,bottom-.19,-.55),.62,'#ffdb9e')
     }
   };
+  if(frame){
+    sign(-6.2,-.2,4.75,6.65,[1040,1510+destination[0]*245,490,190]);
+    sign(.2,6.2,4.75,6.65,[1544,1510+destination[1]*245,490,190]);
+    return
+  }
   sign(-5.98,.56,5.35,7.42,[0,292*destination,896,278]);
   sign(1.9,5.63,5.48,6.61,[0,1700,1024,310]);
 }

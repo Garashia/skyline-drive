@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b1422">
-<title>マップエディタ ｜ SKYLINE DRIVE</title>
+<title>立体マップエディタ ｜ SKYLINE DRIVE</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23081025'/%3E%3Cpath d='M6 49L33 13H43L25 49Z M31 49L47 13H51L57 49Z' fill='%2369ffe9'/%3E%3C/svg%3E">
 <style>:root{color-scheme:dark;--back:#0c1626;--ink:#f1f6ff;--muted:#9cafc3;--line:#294057;--mint:#68f9dc;--blue:#112035;--panel:#0b1729ed;--pad:22px;font:14px Arial,'Hiragino Kaku Gothic ProN','Yu Gothic',sans-serif;font-variant-numeric:tabular-nums;background:var(--back);color:var(--ink)}
 *{box-sizing:border-box}
@@ -116,11 +116,55 @@ dialog>button{width:100%;justify-content:space-between;padding:0 15px;margin-top
  #palette{top:5px}#palette button{height:36px}#tip{top:52px}#mapKeys button{height:30px}
  #fields>div{display:flex;flex-wrap:wrap;align-items:center}.row{width:100%}
 }
-@media(max-width:365px){h1 strong{font-size:11px}#test{padding:0 8px}.tools{gap:1px}}</style>
+@media(max-width:365px){h1 strong{font-size:11px}#test{padding:0 8px}.tools{gap:1px}}
+main{grid-template-rows:1fr;grid-template-columns:minmax(0,1fr) 324px}
+aside{grid-row:1}
+#viewbar{position:absolute;left:18px;bottom:18px;display:flex;gap:3px;align-items:center;padding:4px;background:var(--panel);border:1px solid #3b536c;border-radius:14px;box-shadow:0 6px 20px #0003}
+#viewbar button{font-size:12px;color:#c0cde2;padding:0 12px}
+#viewbar button[aria-pressed=true]{background:#16454a;color:var(--mint)}
+#viewbar #ccw,#viewbar #cw{font:22px Arial;padding:0}
+#viewbar svg{width:15px}
+#pick{width:100%;background:#112c3a;border-color:#386377;color:var(--mint);font-size:14px;font-weight:bold;height:38px;padding:0 9px}
+#pick optgroup,#pick option{color:#e3effa;background:#0f1c2f}
+#del{height:36px;min-width:36px}
+#fields>div{margin-top:16px}
+#fields .row{margin:0}
+#fields select{width:114px}
+#commands{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:17px}
+#commands button{font-size:12px;color:#c4daee;border:1px solid #31475f;background:#1a2b40;height:34px}
+#commands #startHere{color:var(--mint);border-color:#275658;background:#123139}
+#commands button:only-child,#commands button:last-child:nth-child(odd){grid-column:span 2}
+#commands button:hover{border-color:var(--mint)}
+#feedback{text-wrap:pretty}
+#status{bottom:80px}
+#density{min-width:96px}
+@media(max-width:1050px){#palette button{width:54px}main{grid-template-columns:minmax(0,1fr) 275px}#palette{gap:0}}
+@media(max-width:870px),(max-height:640px){#palette button{width:48px}#palette{width:min(396px,97%)}#palette button{flex:1}#viewbar{left:10px;bottom:9px}#viewbar button{padding:0 8px}#fields>div{margin-top:9px}#commands{margin-top:11px}.row{font-size:11px}}
+@media(max-width:740px),(max-height:515px){
+ #pick{height:31px;font-size:13px}#del{min-width:31px;height:31px}
+ #commands{display:flex;gap:5px;margin-top:7px}#commands button{flex:1;min-width:0;font-size:10px;height:31px}
+ #viewbar{padding:2px}#viewbar button{min-width:33px;height:33px;font-size:11px}#viewbar #ccw,#viewbar #cw{font-size:20px}
+ #fields>div{margin-top:6px}#fields .choice{margin:0}#fields .choice select{width:84px;min-width:74px}
+ #fields .row .field{font-size:12px;gap:4px}#fields input[type=number]{width:65px}
+ #tip{max-width:96%;white-space:normal;text-align:center}
+ #check{min-height:24px}.foot .choice{margin-top:6px}
+}
+@media(max-width:740px) and (orientation:portrait),(max-width:580px){
+ main{grid-template-columns:1fr;grid-template-rows:minmax(100px,1fr) auto}
+ aside{grid-column:1;grid-row:2;max-height:40dvh}
+ #fields>div{grid-template-columns:1.12fr 1fr;gap:8px}#fields>.wide{display:block}
+ #inspector{padding-bottom:6px}
+ .foot{display:flex;align-items:center;gap:8px}.foot .choice{margin:0;font-size:0;gap:0}#density{min-width:76px;font-size:11px}
+}
+@media(max-height:515px) and (min-width:581px){
+ main{grid-template-columns:minmax(0,1fr) 237px}
+ #fields>div{flex-wrap:nowrap;gap:5px}#fields .row{width:100%}#fields input[type=range]{width:36%}#commands{display:grid}
+ #viewbar{bottom:9px}#tip{top:50px}
+}</style>
 </head>
 <body>
 <header>
-  <h1><svg class="logo" viewBox="0 0 36 24"><path d="M0 22 17 2h6L12 22Zm16 0L27 2h5l4 20Z"/></svg><span>SKYLINE <em>DRIVE</em></span><strong>マップエディタ</strong></h1>
+  <h1><svg class="logo" viewBox="0 0 36 24"><path d="M0 22 17 2h6L12 22Zm16 0L27 2h5l4 20Z"/></svg><span>SKYLINE <em>DRIVE</em></span><strong>立体マップエディタ</strong></h1>
   <div class="tools">
     <button id="undo" title="元に戻す" aria-label="元に戻す"><svg viewBox="0 0 24 24"><path d="m9 4-6 6 6 6M4 10h11a6 6 0 0 1 6 6v3"/></svg></button>
     <button id="redo" title="やり直す" aria-label="やり直す"><svg viewBox="0 0 24 24"><path d="m15 4 6 6-6 6m5-6H9a6 6 0 0 0-6 6v3"/></svg></button>
@@ -129,17 +173,24 @@ dialog>button{width:100%;justify-content:space-between;padding:0 15px;margin-top
   </div>
 </header>
 <main>
-  <section id="plan" aria-label="地図">
-    <canvas id="board" aria-label="道路点と設備を移動できる平面図"></canvas>
+  <section id="plan" aria-label="道路ネットワーク">
+    <canvas id="board" aria-label="道路と地点を編集する立体図"></canvas>
     <nav id="palette" aria-label="編集ツール">
-      <button data-kind="pick" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="m4 3 16 10-7 1-4 7Z"/></svg>選択</button>
-      <button data-kind="beacon"><svg viewBox="0 0 24 24"><path d="M12 2v4M7 7h10l-1 3H8ZM10 10 6 22m8-12 4 12M8 16h8M7 21h10M10 11l6 9m-2-9-6 9"/></svg>展望塔</button>
-      <button data-kind="building"><svg viewBox="0 0 24 24"><path d="M3 21h18m-16 0V5l9-2v18m0-12h5v12M8 8h2m-2 4h2m-2 4h2"/></svg>ビル</button>
-      <button data-kind="sign"><svg viewBox="0 0 24 24"><path d="M4 5h16v10H4ZM7 15v6m10-6v6M9 10h6m-2-2 2 2-2 2"/></svg>標識</button>
-      <button data-kind="bridge"><svg viewBox="0 0 24 24"><path d="M2 17h20M7 5v16M17 5v16M1 15 7 6q5 13 10 0l6 9M12 13v4"/></svg>斜張橋</button>
-      <button data-kind="overpass"><svg viewBox="0 0 24 24"><path d="M2 9h20v5H2ZM6 14v7m12-7v7M9 3 8 9m8 0-1-6M8 21l2-7m6 7-2-7"/></svg>高架橋</button>
+      <button data-tool="pick" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="m4 3 16 10-7 1-4 7Z"/></svg>選択</button>
+      <button data-tool="extend"><svg viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.6"/><path d="M5 15C5 4 16 16 16 5m-4 3 4-4 4 4"/></svg>延長</button>
+      <button data-tool="join"><svg viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.6"/><circle cx="19" cy="6" r="2.6"/><path d="M5 15c0-7 14 0 14-6"/></svg>接続</button>
+      <button data-tool="fork"><svg viewBox="0 0 24 24"><path d="M12 21v-8l-7-8m0 6V4h6m1 9 7-8m0 6V4h-6"/></svg>分岐</button>
+      <button data-tool="helix"><svg viewBox="0 0 24 24"><path d="M10 21c11-2 14-10 3-11S-2 20 12 15 22 2 11 4 0 12 14 8m1-5 3 4-4 2"/></svg>螺旋</button>
+      <button data-tool="building"><svg viewBox="0 0 24 24"><path d="M3 21h18m-16 0V5l9-2v18m0-12h5v12M8 8h2m-2 4h2m-2 4h2"/></svg>ビル</button>
+      <button data-tool="beacon"><svg viewBox="0 0 24 24"><path d="M12 2v4M7 7h10l-1 3H8ZM10 10 6 22m8-12 4 12M8 16h8M7 21h10M10 11l6 9m-2-9-6 9"/></svg>展望塔</button>
     </nav>
     <div id="tip"></div>
+    <div id="viewbar">
+      <button id="iso" aria-pressed="true">立体</button><button id="flat" aria-pressed="false">平面</button>
+      <button id="ccw" title="左に回転" aria-label="左に回転">↶</button>
+      <button id="cw" title="右に回転" aria-label="右に回転">↷</button>
+      <button id="fit" title="全体を表示" aria-label="全体を表示"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>全体</button>
+    </div>
     <div id="mapKeys">
       <button id="center" title="選択地点へ移動" aria-label="選択地点へ移動"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></svg></button>
       <button id="zin" title="拡大" aria-label="拡大">＋</button>
@@ -147,32 +198,29 @@ dialog>button{width:100%;justify-content:space-between;padding:0 15px;margin-top
     </div>
     <div id="status" role="status"></div>
   </section>
-  <section id="overview" aria-label="全区間">
-    <canvas id="strip" aria-label="全区間の位置を選択"></canvas>
-    <nav id="zones" aria-label="地区へ移動"></nav>
-  </section>
   <aside>
     <section class="summary">
-      <div class="eyebrow"><span>ROUTE</span><span id="saved"></span></div>
-      <h2><b>B7</b> 湾岸高速</h2>
-      <div class="stats"><div>総延長<strong id="km"></strong></div><div>最小半径<strong id="radius"></strong></div><div>設備<strong id="total"></strong></div></div>
+      <div class="eyebrow">ROUTE STUDIO<small id="saved"></small></div>
+      <h2><b>3D</b>道路ネットワーク</h2>
+      <div class="stats">
+        <div>総延長<strong id="length"></strong></div>
+        <div>分岐 / 合流<strong id="forks"></strong></div>
+        <div>最大勾配<strong id="grade"></strong></div>
+      </div>
     </section>
     <section id="inspector">
-      <div class="eyebrow"><span>INSPECTOR</span><span id="station"></span></div>
       <div class="selection">
-        <h2 id="what"></h2>
-        <button id="prev" title="前の地点" aria-label="前の地点">‹</button>
-        <button id="next" title="次の地点" aria-label="次の地点">›</button>
-        <button id="del" aria-label="選択した設備を削除" title="設備を削除"><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7"/></svg></button>
+        <select id="pick" aria-label="編集する地点・道路・設備"></select>
+        <button id="del" aria-label="選択を削除" title="選択を削除"><svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7"/></svg></button>
       </div>
       <div id="fields"></div>
-      <label class="choice"><span id="districtName"></span><select id="land" aria-label="地区の景観"></select></label>
+      <div id="commands"></div>
     </section>
     <section class="foot">
       <button id="check"><span id="ok"></span><span id="feedback"></span></button>
-      <p id="from"></p>
-      <p>水色の点を左右に動かして道路を編集。背景をドラッグして移動し、ホイールやピンチで拡大できます。</p>
-      <a href="./index.html">通常コースへ戻る ↗</a>
+      <label class="choice">周囲のビル<select id="density"><option>標準</option><option>都心</option><option>少なめ</option><option>なし</option></select></label>
+      <p>背景をドラッグで移動、ホイールやピンチで拡大。地点を動かして道路を変形できます。上の一覧で重なった道路も選べます。</p>
+      <a href="./b7.html">B7 専用エディタ ↗</a>
     </section>
   </aside>
 </main>
@@ -183,9 +231,10 @@ dialog>button{width:100%;justify-content:space-between;padding:0 15px;margin-top
   <button id="open">マップを読み込む <small>JSON ↑</small></button>
   <input id="file" type="file" accept=".json,application/json" hidden>
   <button id="blank">直線から新規作成 <small>＋</small></button>
-  <button id="original">公開コースを読み直す <small>↺</small></button>
-  <p>新規作成や読み込みは「元に戻す」で取り消せます。試走は選択地点の少し手前から始まります。</p>
-  <a href="./index.html">通常コースへ戻る ↗</a>
+  <button id="original">螺旋と分岐の見本 <small>↺</small></button>
+  <button id="bay">湾岸高速の道路を取り込む <small>B7</small></button>
+  <p>新規作成や読み込みは「元に戻す」で取り消せます。B7 の取り込みは道路・ビル・展望塔が対象です。</p>
+  <a href="./b7.html">B7 専用エディタ ↗</a>　 <a href="./index.html">通常コース ↗</a>
 </dialog>
 <script>
 'use strict';
@@ -389,77 +438,367 @@ const Tracks=(()=>{
     inspect,visible,parcels,trip,link,clamp,approachStart}
 })();
 
+// Free roads. Directed links, shared three-dimensional junctions and a
+// distance coordinate per link keep vertically stacked decks independent.
+const Routes=(()=>{
+  const {abs,atan2,cos,sin,sqrt,hypot,ceil,min,max,floor,round,PI}=Math;
+  const rad=PI/180,turn=PI*2,clamp=(n,a,b)=>max(a,min(n,b));
+  const angle=a=>atan2(sin(a),cos(a));
+  const vec=(p,d=0,h=0,t=0)=>[p.x+cos(p.a)*d+sin(p.a)*t,p.y+h,p.z-sin(p.a)*d+cos(p.a)*t];
+  const blank=()=>({version:2,start:0,sky:0,nodes:[{x:0,z:0,y:0,a:0}],links:[],props:[]});
+  function parse(data){
+    const fail=()=>{throw Error('立体マップの形式または数値が不正です')};
+    function n(value,a,b){
+      if(!Number.isInteger(value)||value<a||value>b)fail();
+      return value
+    }
+    if(!data||data.version!==2||!Array.isArray(data.nodes)||!Array.isArray(data.links)||
+      !Array.isArray(data.props)||!data.nodes.length||data.nodes.length>100||data.links.length>128||data.props.length>90)fail();
+    const coord=v=>n(v,-5000,5000),node=i=>n(i,0,data.nodes.length-1);
+    const nodes=data.nodes.map(p=>({x:coord(p.x),z:coord(p.z),y:n(p.y,-8,160),a:n(p.a,-180,180)}));
+    const links=data.links.map(e=>{
+      const from=node(e.from),to=node(e.to);
+      if(from===to)fail();
+      if(e.turns!==undefined){
+        if(e.hand!==1&&e.hand!==-1)fail();
+        const a=nodes[from],b=nodes[to];
+        if(a.x!==b.x||a.z!==b.z||a.a!==b.a)fail();
+        return {from,to,radius:n(e.radius,36,220),turns:n(e.turns,1,4),hand:e.hand}
+      }
+      return {from,to,pull:n(e.pull??35,14,80)}
+    });
+    const props=data.props.map(p=>{
+      if(p.type!=='building'&&p.type!=='beacon')fail();
+      return {type:p.type,x:coord(p.x),z:coord(p.z),height:n(p.height,12,170)}
+    });
+    return {version:2,start:node(data.start),sky:n(data.sky,0,3),nodes,links,props}
+  }
+  function ramp(t,b){
+    if(t<b)return t*t/(2*b*(1-b));
+    if(t>1-b)return 1-(1-t)**2/(2*b*(1-b));
+    return (t-b*.5)/(1-b)
+  }
+  // Link endpoints have the same tangent as their junction. The helix control
+  // pair shares X, Z and heading but can span several revolutions in Y.
+  function evaluate(e,A,B,t){
+    const a=A.a*rad,b=B.a*rad;
+    if(e.turns){
+      const r=e.radius*e.hand,h=a+turn*t*e.turns*e.hand;
+      return {x:A.x+r*(cos(a)-cos(h)),z:A.z+r*(sin(h)-sin(a)),
+        y:A.y+(B.y-A.y)*ramp(t,.045/e.turns),a:angle(h)}
+    }
+    const arm=hypot(B.x-A.x,B.z-A.z)*e.pull/100;
+    const f=1-t;
+    const axis=(p,q,r,s)=>p+(q-p)*t*t*(3-2*t)+3*arm*t*f*(f*r-t*s);
+    const speed=(p,q,r,s)=>2*(q-p)*t*f+arm*((1-4*t+3*t*t)*r+(3*t*t-2*t)*s);
+    const x=axis(A.x,B.x,sin(a),sin(b)),z=axis(A.z,B.z,cos(a),cos(b));
+    const dir=atan2(speed(A.x,B.x,sin(a),sin(b)),speed(A.z,B.z,cos(a),cos(b)));
+    const entry=A.out?.length>1?.3:A.afterSpiral?.18:0,exit=B.ins?.length>1?.3:B.beforeSpiral?.18:0;
+    const progress=clamp((t-entry)/(1-entry-exit),0,1);
+    return {x,z,y:A.y+(B.y-A.y)*ramp(progress,.19),a:dir}
+  }
+  function indexAt(edge,s){
+    let l=0,h=edge.pts.length-1;
+    while(h>l+1){const m=(h+l)>>1;if(edge.pts[m].s<=s)l=m;else h=m}
+    return l
+  }
+  function at(e,s){
+    s=clamp(s,0,e.len);
+    const j=indexAt(e,s),a=e.pts[j],b=e.pts[j+1],k=(s-a.s)/max(.000001,b.s-a.s);
+    return {id:e.id,s,j,x:a.x+(b.x-a.x)*k,z:a.z+(b.z-a.z)*k,y:a.y+(b.y-a.y)*k,
+      a:a.a+angle(b.a-a.a)*k,grade:a.grade+(b.grade-a.grade)*k,k:a.k+(b.k-a.k)*k,d:0}
+  }
+  const hash=(x,z)=>floor(x/20)*2048+floor(z/20);
+  function nearby(grid,x,z,n=1){
+    const rows=[],key=hash(x,z);
+    for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){
+      const found=grid.get(key+i*2048+j);if(found)rows.push(found)
+    }
+    return rows
+  }
+  function compile(input,quick=false){
+    const data=parse(input),edges=[],nodes=data.nodes.map((n,i)=>({...n,i,out:[],ins:[]}));
+    const grid=new Map(),errors=[];
+    let length=0,metres=0,steep=0,radius=Infinity;
+    const issue=(msg,id=-1,point=-1,prop=-1)=>{
+      if(errors.length<12&&!errors.some(e=>e.id===id&&e.msg===msg))errors.push({msg,id,point,prop})
+    };
+    data.links.forEach((e,i)=>{nodes[e.from].out.push(i);nodes[e.to].ins.push(i);if(e.turns){nodes[e.to].afterSpiral=true;nodes[e.from].beforeSpiral=true}});
+    for(const [id,link] of data.links.entries()){
+      const A=nodes[link.from],B=nodes[link.to],chord=hypot(A.x-B.x,A.z-B.z);
+      const scale=link.turns?turn*link.turns*link.radius:chord;
+      metres+=scale;
+      if(metres>36000)throw Error('道路の合計が長すぎます。36 km以内にしてください');
+      if(!link.turns&&chord<24)issue('地点を24 m以上離してください',id);
+      if(link.turns&&abs(A.y-B.y)<10*link.turns)issue('螺旋の高低差は1周10 m以上必要です',id);
+      const pts=[],steps=max(10,ceil(scale/(link.turns?3.6:3.2)));
+      let s=0;
+      for(let j=0;j<=steps;j++){
+        const p=evaluate(link,A,B,j/steps),prev=pts[j-1];
+        if(prev)s+=hypot(p.x-prev.x,p.z-prev.z);
+        pts.push({...p,s,j,id,open:0})
+      }
+      const edge={...link,id,pts,len:s,minRadius:Infinity,grade:0,join:[],exit:[]};
+      for(let j=0;j<pts.length;j++){
+        const p=pts[j],prev=pts[max(0,j-1)],next=pts[min(steps,j+1)],ds=max(.0001,next.s-prev.s);
+        p.k=angle(next.a-prev.a)/ds;
+        p.grade=j===0||j===steps?0:(next.y-prev.y)/ds;
+        edge.grade=max(edge.grade,abs(p.grade));
+        edge.minRadius=min(edge.minRadius,1/abs(p.k));
+      }
+      if(edge.minRadius<21)issue('急カーブです。地点の向きや距離を調整してください',id);
+      if(edge.grade>.20)issue('勾配が20%を超えます。高低差を減らしてください',id);
+      steep=max(steep,edge.grade);radius=min(radius,edge.minRadius);
+      length+=s;edges.push(edge)
+    }
+    // Let the two road surfaces share an open, drivable throat up to the
+    // divider. Store the bounds on the two links for local surface tracking.
+    for(const n of nodes){
+      for(const outgoing of [true,false]){
+        const list=outgoing?n.out:n.ins;
+        if(list.length<2)continue;
+        if(list.length>2){issue('1地点の入口と出口はそれぞれ2本までです',-1,n.i);continue}
+        const [u,v]=list.map(i=>edges[i]);
+        let distance=0,order=0,split=false;
+        const maxS=min(160,.74*min(u.len,v.len));
+        for(let s=1;s<maxS;s++){
+          const a=at(u,outgoing?s:u.len-s),b=at(v,outgoing?s:v.len-s);
+          const lateral=(b.x-a.x)*cos(a.a)-(b.z-a.z)*sin(a.a);
+          if(abs(lateral)>.8&&!order)order=Math.sign(lateral);
+          distance=s;
+          if(abs(a.y-b.y)>.55){issue('分岐と合流は同じ高さでつないでください',v.id);break}
+          if(abs(lateral)>14.3){split=true;break}
+        }
+        if(!split)issue('枝道の間隔を広げてください',v.id);
+        if(order<0)list.reverse();
+        for(let k=0;k<2;k++){
+          const edge=edges[list[k]],side=k===0?1:-1;
+          const record={id:list[1-k],d:distance+2,side};
+          (outgoing?edge.join:edge.exit).push(record);
+          for(const p of edge.pts)if((outgoing?p.s:edge.len-p.s)<distance+1.5)p.open=side
+        }
+      }
+    }
+    // Spatial buckets keep clearance checks local, even for multi-level loops.
+    for(const e of edges)for(const p of e.pts){
+      const key=hash(p.x,p.z);
+      if(!quick)for(const bucket of nearby(grid,p.x,p.z))for(const q of bucket){
+        if(abs(q.y-p.y)>=8.6||(p.x-q.x)**2+(p.z-q.z)**2>=14.4**2)continue;
+        const g=edges[q.id],u=p.s,v=q.s;
+        if(q.id===p.id&&abs(u-v)<32)continue;
+        if(e.from===g.to&&u+g.len-v<34||e.to===g.from&&e.len-u+v<34)continue;
+        if(e.from===g.from&&e.join.some(a=>a.id===g.id&&max(u,v)<a.d+11))continue;
+        if(e.to===g.to&&e.exit.some(a=>a.id===g.id&&max(e.len-u,g.len-v)<a.d+11))continue;
+        issue('車道が重なります。高低差か間隔を広げてください',p.id)
+      }
+      if(!grid.has(key))grid.set(key,[]);
+      grid.get(key).push(p)
+    }
+    for(const [i,p] of data.props.entries()){
+      for(const bucket of nearby(grid,p.x,p.z,2))if(bucket.some(q=>abs(q.x-p.x)<21&&abs(q.z-p.z)<21)){
+        issue('建物を車道から離してください',-1,-1,i);break
+      }
+      if(data.props.slice(0,i).some(q=>abs(q.x-p.x)<25&&abs(q.z-p.z)<25))issue('建物が重なっています',-1,-1,i)
+    }
+    if(!edges.length)issue('道路を1本以上作ってください');
+    else if(!nodes[data.start].out.length)issue('スタート地点から出る道路がありません',-1,data.start);
+    return {data,nodes,edges,grid,length,steep,radius,errors,
+      forks:nodes.filter(n=>n.out.length>1).length,merges:nodes.filter(n=>n.ins.length>1).length}
+  }
+  // Project only onto the current deck and connected neighbours in a small
+  // longitudinal window. Never take a global XY nearest point on a spiral.
+  function locate(net,old,x,z){
+    const e=net.edges[old.id],candidates=[[e.id,old.s]];
+    const start=old.s<14,end=e.len-old.s<14;
+    if(start)for(const id of net.nodes[e.from].ins)candidates.push([id,net.edges[id].len]);
+    if(end)for(const id of net.nodes[e.to].out)candidates.push([id,0]);
+    for(const g of e.join)if(old.s<g.d+3)candidates.push([g.id,old.s]);
+    for(const g of e.exit)if(e.len-old.s<g.d+3)candidates.push([g.id,net.edges[g.id].len-e.len+old.s]);
+    let score=Infinity,best=e,s=old.s;
+    for(const [id,station] of candidates){
+      const edge=net.edges[id],points=edge.pts,lo=indexAt(edge,station-13),hi=indexAt(edge,station+13);
+      for(let i=lo;i<=hi;i++){
+        const p=points[i],q=points[i+1],dx=q.x-p.x,dz=q.z-p.z,ds=q.s-p.s;
+        const t=clamp(((x-p.x)*dx+(z-p.z)*dz)/(ds*ds||1),0,1);
+        const d=(x-p.x-dx*t)**2+(z-p.z-dz*t)**2;
+        if(d<score-1e-9){
+          best=edge;s=p.s+ds*t;score=d
+        }
+      }
+    }
+    const f=at(best,s),dx=x-f.x,dz=z-f.z;
+    f.d=dx*cos(f.a)-dz*sin(f.a);
+    f.along=dx*sin(f.a)+dz*cos(f.a);
+    return f
+  }
+  function pace(net,f){
+    let speed=74;
+    function visit(edge,from,offset){
+      for(let s=from;s<=edge.len&&offset+s-from<=260;s+=6){
+        const k=abs(at(edge,s).k);
+        if(k>.0007)speed=min(speed,sqrt(4.65/k+6.6*max(0,offset+s-from-9)))
+      }
+      const next=offset+edge.len-from;
+      if(next<260)for(const id of net.nodes[edge.to].out)visit(net.edges[id],0,next)
+    }
+    visit(net.edges[f.id],f.s,0);
+    return speed
+  }
+  function encode(data,id=-1){
+    return '#road='+btoa(JSON.stringify(parse(data))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')+'&edge='+id
+  }
+  function decode(hash){
+    if(hash.length>36000)throw Error('リンクが長すぎます');
+    const args=new URLSearchParams(hash.slice(1)),code=args.get('road');
+    const data=parse(JSON.parse(atob(code.replace(/-/g,'+').replace(/_/g,'/'))));
+    return {data,id:Number(args.get('edge')??-1)}
+  }
+  function load(hash,sample){
+    if(hash!=='#spiral'&&!hash.startsWith('#road='))return null;
+    try{
+      const {data,id}=hash==='#spiral'?{data:sample,id:-1}:decode(hash);
+      const net=compile(data);
+      if(net.errors.length)return null;
+      net.first=Number.isInteger(id)&&net.edges[id]?id:net.nodes[data.start].out[0];
+      return net
+    }catch{return null}
+  }
+  return {blank,parse,compile,at,vec,nearby,evaluate,locate,pace,encode,decode,load,rad,angle,clamp}
+})();
+
+const spiralMap={"version":2,"start":0,"sky":0,"nodes":[{"x":0,"z":-142,"y":0,"a":0},{"x":0,"z":0,"y":0,"a":0},{"x":0,"z":300,"y":0,"a":0},{"x":0,"z":852,"y":0,"a":0},{"x":106,"z":222,"y":0,"a":0},{"x":106,"z":222,"y":32,"a":0},{"x":106,"z":548,"y":24,"a":0},{"x":-162,"z":1014,"y":5,"a":-90},{"x":-324,"z":852,"y":7,"a":180},{"x":-324,"z":-142,"y":0,"a":180},{"x":-162,"z":-304,"y":0,"a":90}],"links":[{"from":0,"to":1,"pull":35},{"from":1,"to":2,"pull":35},{"from":2,"to":3,"pull":35},{"from":1,"to":4,"pull":35},{"from":4,"to":5,"radius":68,"turns":2,"hand":1},{"from":5,"to":6,"pull":35},{"from":6,"to":3,"pull":35},{"from":3,"to":7,"pull":39},{"from":7,"to":8,"pull":39},{"from":8,"to":9,"pull":35},{"from":9,"to":10,"pull":39},{"from":10,"to":0,"pull":39}],"props":[{"type":"beacon","x":174,"z":222,"height":98},{"type":"beacon","x":-76,"z":116,"height":75},{"type":"building","x":-181,"z":490,"height":90},{"type":"building","x":-226,"z":547,"height":122}]};
+
 const bayMap={"version":1,"points":[[0,0],[22,3],[80,4],[104,0],[80,-2],[75,1],[72,2],[-8,0],[-65,-2],[-8,1],[72,4],[93,5],[56,6],[36,7],[21,7],[8,6],[-4,5],[-22,3],[-80,1],[-103,-2],[-60,-2],[5,1],[39,3],[43,4],[2,2],[-20,1],[16,3],[68,3],[76,0],[22,-1]],"areas":[0,1,2,3,0],"items":[{"type":"beacon","z":224,"d":-87,"v":64},{"type":"sign","z":75,"d":0,"v":0},{"type":"building","z":146,"d":66,"v":26},{"type":"building","z":288,"d":-98,"v":29},{"type":"sign","z":618,"d":0,"v":1},{"type":"overpass","z":823,"d":0,"v":13},{"type":"building","z":979,"d":-55,"v":96},{"type":"building","z":1038,"d":63,"v":114},{"type":"sign","z":1325,"d":0,"v":2},{"type":"overpass","z":1570,"d":0,"v":18},{"type":"building","z":1682,"d":80,"v":68},{"type":"bridge","z":1945,"d":0,"v":40},{"type":"bridge","z":2160,"d":0,"v":53},{"type":"bridge","z":2375,"d":0,"v":40},{"type":"sign","z":2560,"d":0,"v":3},{"type":"beacon","z":2900,"d":84,"v":76},{"type":"sign","z":3160,"d":0,"v":3},{"type":"sign","z":3492,"d":0,"v":4},{"type":"overpass","z":3660,"d":0,"v":16},{"type":"building","z":3780,"d":-55,"v":65},{"type":"building","z":3820,"d":-62,"v":98},{"type":"overpass","z":3920,"d":0,"v":13},{"type":"overpass","z":4020,"d":0,"v":22},{"type":"building","z":4150,"d":58,"v":54},{"type":"sign","z":4310,"d":0,"v":0}]};
 
-// draft.js
-// The same edit operations drive pointer gestures, numeric fields, undo and export.
-class MapDraft {
-  constructor(data=Tracks.blank()){
-    this.data=Tracks.parse(data);this.past=[];this.future=[];
-    this.focus={kind:'point',index:0};this.refresh()
+// route-draft.js
+// Editing uses the same link definitions as the simulator. Drag previews do
+// not enter the undo stack until the pointer is released.
+class RouteDraft{
+  constructor(data){
+    this.data=Routes.parse(data);
+    this.pick={kind:'node',i:this.data.start};
+    this.undo=[];this.redo=[];this.refresh()
   }
-  refresh(){
-    this.road=Tracks.compile(this.data);this.stats=Tracks.inspect(this.data,this.road);
+  refresh(quick=false){this.net=Routes.compile(this.data,quick)}
+  mark(kind,i){this.pick={kind,i}}
+  get anchor(){
+    return this.pick.kind==='edge'?this.data.links[this.pick.i].to:
+      this.pick.kind==='node'?this.pick.i:this.data.start
   }
-  get current(){
-    const {kind,index}=this.focus;
-    if(kind==='point'){
-      const [x,v]=this.data.points[index];
-      return {type:'point',z:index*Tracks.step,x,v}
+  get point(){
+    const i=this.pick.i;
+    if(this.pick.kind==='edge'){
+      const edge=this.net.edges[i];
+      return Routes.at(edge,edge.len*(edge.turns?.32:.5))
     }
-    const p=this.data.items[index];
-    return {...p,x:this.road.at(p.z,p.d)}
+    return (this.pick.kind==='prop'?this.data.props:this.data.nodes)[i]
   }
-  snapshot(){return {data:Tracks.parse(this.data),focus:{...this.focus}}}
-  restore(frame){this.data=frame.data;this.focus=frame.focus;this.refresh()}
-  commit(before){
-    if(JSON.stringify(before.data)===JSON.stringify(this.data))return false;
-    this.past.push(before);if(this.past.length>75)this.past.shift();
-    this.future.length=0;return true
+  capture(){return {data:Routes.parse(this.data),pick:{...this.pick}}}
+  restore(s){this.data=s.data;this.pick=s.pick;this.refresh()}
+  finish(old){
+    this.refresh();
+    if(JSON.stringify(old.data)===JSON.stringify(this.data))return;
+    this.undo.push(old);if(this.undo.length>64)this.undo.shift();
+    this.redo.length=0
   }
-  history(redo=false){
-    const source=redo?this.future:this.past,target=redo?this.past:this.future;
-    if(!source.length)return false;
-    target.push(this.snapshot());this.restore(source.pop());return true
+  change(op){
+    const old=this.capture();
+    try{op();this.finish(old)}catch(err){this.restore(old);throw err}
   }
-  replace(data){
-    const next=Tracks.parse(data);
-    const before=this.snapshot();
-    this.restore({data:next,focus:{kind:'point',index:0}});this.commit(before)
+  history(redo){
+    const stack=redo?this.redo:this.undo;
+    if(stack.length){(redo?this.undo:this.redo).push(this.capture());this.restore(stack.pop())}
   }
-  select(kind,index){this.focus={kind,index}}
-  point(index,x,v){
-    this.select('point',index);this.edit({x,v})
+  replace(data){this.change(()=>{this.data=Routes.parse(data);this.mark('node',this.data.start)})}
+  // Moving or rotating either port of a helix moves the entire vertical stack.
+  setNode(i,patch){
+    const {nodes,links}=this.data;
+    const connected=new Set([i]);
+    for(const j of connected)for(const e of links)if(e.turns&&(e.from===j||e.to===j)){
+      connected.add(e.from);connected.add(e.to)
+    }
+    for(const j of connected){
+      for(const key of ['x','z','a'])if(patch[key]!==undefined)nodes[j][key]=patch[key]
+    }
+    if(patch.y!==undefined)nodes[i].y=patch.y
   }
-  area(index,value){
-    const before=this.snapshot();this.data.areas[index]=value;this.refresh();this.commit(before)
+  append(from,x,z,a=null){
+    const {nodes,links}=this.data,A=nodes[from];
+    if(Math.hypot(x-A.x,z-A.z)<24)throw Error('24 m以上離れた場所を選んでください');
+    if(a===null)a=Math.round(Math.atan2(x-A.x,z-A.z)/Routes.rad);
+    const to=nodes.push({x:Math.round(x),z:Math.round(z),a,y:A.y})-1;
+    links.push({from,to,pull:35});this.mark('node',to);
+    return to
   }
-  edit(fields,continuous=false){
-    const before=continuous?null:this.snapshot();
-    const p=this.current,k=Tracks.types[p.type],i=this.focus.index;
-    const set=(key,low,high)=>Tracks.clamp(Math.round(fields[key]??p[key]),low,high);
-    if(!k)this.data.points[i]=[set('x',-210,210),set('v',-10,18)];
-    else this.data.items[i]={type:p.type,z:set('z',0,4499),d:k.size?set('d',-140,140):0,v:set('v',k.low,k.high)};
-    this.refresh();if(before)this.commit(before)
+  connect(from,to){
+    if(from===to)throw Error('別の地点を選んでください');
+    if(this.net.nodes[to].ins.length>=2)throw Error('ここにはすでに2本の入口があります');
+    if(this.data.links.some(e=>e.from===from&&e.to===to))throw Error('すでにつながっています');
+    this.data.links.push({from,to,pull:35});
+    this.mark('edge',this.data.links.length-1)
   }
-  add(type,z,d=0,v){
-    if(this.data.items.length>=80)throw Error('配置できる設備は80件までです');
-    const before=this.snapshot(),k=Tracks.types[type];
-    const item={type,z:Tracks.wrap(Math.round(z)),d:k.size?Tracks.clamp(Math.round(d),-140,140):0,
-      v:v??(type==='sign'?Tracks.zone(z+120):k.def)};
-    this.select('item',this.data.items.push(item)-1);this.refresh();this.commit(before)
+  branch(i){
+    const A=this.net.nodes[i],a=A.a*Routes.rad;
+    if(A.out.length>=2)throw Error('ここにはすでに2本の出口があります');
+    const place=d=>this.append(i,A.x+Math.sin(a)*198+Math.cos(a)*d,A.z+Math.cos(a)*198-Math.sin(a)*d,A.a);
+    if(!A.out.length){place(-65);place(65)}
+    else{
+      const edge=this.net.edges[A.out[0]],p=Routes.at(edge,Math.min(62,edge.len));
+      place((p.x-A.x)*Math.cos(a)-(p.z-A.z)*Math.sin(a)>2?-88:88)
+    }
+    this.mark('node',i)
+  }
+  spiral(i){
+    const {nodes,links}=this.data,A=nodes[i];
+    const delta=A.y<=128?32:-32;
+    const to=nodes.push({...A,y:A.y+delta})-1;
+    for(const e of links)if(e.from===i)e.from=to;
+    links.push({from:i,to,turns:2,radius:68,hand:1});
+    this.mark('edge',links.length-1)
+  }
+  split(i){
+    const {nodes,links}=this.data,e=this.net.edges[i];
+    if(e.turns||e.len<55)throw Error('55 m以上の通常道路を選んでください');
+    const p=Routes.at(e,e.len/2),r=Math.round;
+    const id=nodes.push({x:r(p.x),y:r(p.y),z:r(p.z),a:r(p.a/Routes.rad)})-1;
+    links[i]={from:e.from,to:id,pull:35};
+    links.push({from:id,to:e.to,pull:35});this.mark('node',id)
   }
   remove(){
-    if(this.focus.kind!=='item')return;
-    const before=this.snapshot(),z=this.current.z;
-    this.data.items.splice(this.focus.index,1);
-    this.select('point',Tracks.wrap(Math.round(z/Tracks.step),Tracks.count));
-    this.refresh();this.commit(before)
+    const {kind,i}=this.pick,d=this.data;
+    if(kind==='prop'){d.props.splice(i,1);this.mark('node',d.start);return}
+    if(kind==='edge'){
+      const [e]=d.links.splice(i,1);
+      if(e.turns&&!d.links.some(q=>q.to===e.to||q.from===e.from)){
+        // Collapsing an inserted spiral rejoins its former continuation.
+        for(const q of d.links)if(q.from===e.to)q.from=e.from;
+        if(d.start===e.to)d.start=e.from;
+        d.nodes.splice(e.to,1);
+        for(const q of d.links){if(q.from>e.to)q.from--;if(q.to>e.to)q.to--}
+        if(d.start>e.to)d.start--;
+        if(e.from>e.to)e.from--
+      }
+      this.mark('node',e.from);return
+    }
+    if(d.nodes.length===1)throw Error('最後の地点は削除できません');
+    d.nodes.splice(i,1);
+    d.links=d.links.filter(e=>e.from!==i&&e.to!==i);
+    for(const e of d.links){if(e.from>i)e.from--;if(e.to>i)e.to--}
+    if(d.start===i)d.start=d.links[0]?.from??0;
+    else if(d.start>i)d.start--;
+    this.mark('node',d.start)
   }
-  output(){
-    const data=Tracks.parse(this.data);
-    if(this.stats.issue)throw Error(this.stats.issue.message);
-    return JSON.stringify(data)+'\n'
+  static convert(v1){
+    const d=Tracks.parse(v1),road=Tracks.compile(d),data=Routes.blank();
+    data.nodes=[];
+    for(let z=0;z<=4500;z+=150){
+      data.nodes.push({x:Math.round(road.x(z)),z,y:Math.round(road.y(z)),a:Math.round(road.dir(z)/Routes.rad)});
+      if(z)data.links.push({from:z/150-1,to:z/150,pull:34})
+    }
+    for(const p of d.items)if(p.type==='beacon'||p.type==='building'){
+      data.props.push({x:Math.round(road.at(p.z,p.d)),z:p.z,type:p.type,height:Math.max(12,p.v)})
+    }
+    return data
   }
 }
 
@@ -622,342 +961,638 @@ function drawStrip(canvas,m,view,span){
   dot(X(m.current.z),Y(m.road.x(m.current.z)),5,'#0c1b2c','#fff',2)
 }
 
-// editor.js
-const el=id=>document.getElementById(id);
-const {round,abs,min,max,hypot}=Math;
-const {types,wrap,clamp}=Tracks;
-const board=el('board'),strip=el('strip'),filemenu=el('filemenu');
-const tools=Array.from(document.querySelectorAll('[data-kind]'));
-const storageKey='skyline.b7.editor.v1';
-const entry=Tracks.trip(bayMap,location.hash);
-let initial=entry.data,cached=null;
-try{
-  cached=JSON.parse(localStorage.getItem(storageKey));
-  if(cached&&!entry.custom)initial=Tracks.parse(cached.data)
-}catch{cached=null}
-const model=new MapDraft(initial);
-const view={x:0,z:0,s:1};
-let marks=[],lots=[],tool='pick',fields=[],noticeTimer,pending=null,active=new Map(),drag=null,raf=0;
-let saved=false,remembered=false;
-const zones=[],stage=()=>board.getBoundingClientRect();
-const homeScale=()=>clamp(min(stage().width/262,stage().height/437),.7,3.3);
-function message(text,error=false){
-  el('status').textContent=text;el('status').classList.toggle('error',error);
-  clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>el('status').textContent='',3100)
+// studio-draw.js
+// The inverse is defined on a horizontal editing plane. Height stays fixed
+// while dragging. The orthographic view exaggerates height to separate decks.
+function projection(view,w,h){
+  const {sin,cos}=Math,a=sin(view.turn),b=cos(view.turn),s=view.s;
+  const k=view.flat?1:.55,vertical=view.flat?0:1.65;
+  function xy(p,y=p.y||0){
+    const u=p.x-view.x,v=p.z-view.z;
+    return [w/2+s*(b*u+a*v),h/2+view.dy+s*(k*(a*u-b*v)-vertical*y)]
+  }
+  function world(x,y,height=0){
+    const u=(x-w/2)/s,v=((y-h/2-view.dy)/s+height*vertical)/k;
+    return {x:view.x+b*u+a*v,z:view.z+a*u-b*v}
+  }
+  return {xy,world,a,b,k,vertical,s,w,h}
+}
+function frameMap(canvas,m,v,mode='all'){
+  const {width:w,height:h}=canvas.getBoundingClientRect();
+  const small=w<640;
+  v.dy=h<380?8:small?11:30;
+  let points=m.net.nodes;
+  if(mode==='demo'){
+    points=m.net.edges.slice(0,5).filter(e=>e.id!==2).flatMap(e=>e.pts);
+    points=points.concat([{x:106,z:328,y:32},{x:174,z:222,y:66}])
+  }else if(mode==='new'){
+    points=points.concat([{x:0,z:420,y:0}])
+  }else if(mode==='all'){
+    points=points.concat(m.net.edges.flatMap(e=>e.pts),m.data.props.map(p=>({...p,y:p.height})))
+  }else if(mode==='selection'){
+    if(m.pick.kind==='edge')points=m.net.edges[m.pick.i].pts;
+    else points=[m.point]
+  }
+  const proj=projection({...v,x:0,z:0,s:1,dy:0},0,0);
+  let x0=Infinity,y0=x0,x1=-x0,y1=-x0;
+  for(const p of points){
+    const [x,y]=proj.xy(p);
+    x0=Math.min(x,x0);y0=Math.min(y,y0);x1=Math.max(x,x1);y1=Math.max(y,y1)
+  }
+  const left=mode==='demo'?.87:.78;
+  const size=Routes.clamp(Math.min((w*left)/Math.max(115,x1-x0),Math.max(90,h-(h<380?114:small?148:209))/Math.max(100,y1-y0)),.015,3.9);
+  v.s=mode==='selection'?Math.max(v.s,Math.min(size,2.1)):size;
+  Object.assign(v,proj.world((x0+x1)/2,(y0+y1)/2))
+}
+function drawStudio(canvas,m,view,tool,cursor){
+  const {c,w,h,path,dot,label,box}=plot(canvas);
+  const P=projection(view,w,h),{xy,world,s,k,vertical,a,b}=P;
+  const {max,min,ceil,floor,hypot,abs}=Math;
+  const {nodes,edges,errors}=m.net;
+  const selected=(kind,i)=>m.pick.kind===kind&&m.pick.i===i;
+  const small=w<570,tiny=h<365;
+  const mint='#61fbe0',gold='#ffbe70',red='#ff7f83',dark='#092137';
+  const grad=c.createRadialGradient(.54*w,.46*h,2,.5*w,.5*h,max(w,h)*.79);
+  grad.addColorStop(0,'#17344b');grad.addColorStop(.61,'#0d2134');grad.addColorStop(1,'#081527');
+  c.fillStyle=grad;c.fillRect(0,0,w,h);
+  const step=[5,10,25,50,100,200,500,1000,2000,5000].find(i=>i*s>=26)||5000;
+  const span=ceil(hypot(w,h)/s/k/step)*step;
+  c.lineCap='round';c.lineJoin='round';
+  for(let dim of ['x','z']){
+    const other=dim==='x'?'z':'x';
+    for(let i=floor((view[dim]-span)/step);i<=(view[dim]+span)/step;i++){
+      const q=t=>xy({[dim]:step*i,[other]:view[other]+t});
+      path([q(-span),q(span)],i%5===0?'#749fbc33':'#71a2c319')
+    }
+  }
+  const width=max(5.8,min(90,14.4*s));
+  const girder=Routes.clamp(3*s,2,7);
+  const depth=p=>p.z*b-p.x*a-(p.y||0)*.6;
+  const visible=([x,y],r=50)=>x>-r&&x<w+r&&y>-r&&y<h+r;
+  function face(pts,color){
+    c.beginPath();for(const [x,y] of pts)c.lineTo(x,y);
+    c.closePath();c.fillStyle=color;c.fill()
+  }
+  // Bridge shadows, vertical height guides and the ground-level footprints.
+  for(const e of edges){
+    const pts=e.pts.map(p=>xy(p,-3));
+    path(pts,'#02091861',width+5);path(pts,'#07101ebb',width+1)
+  }
+  const spans=edges.map(()=>[]);
+  for(const e of edges){
+    const focus=selected('edge',e.id);
+    const failed=errors.some(t=>t.id===e.id);
+    const hue=failed?red:e.turns?gold:focus?mint:'#61d5e9';
+    let next=30,post=20;
+    for(const p of e.pts){
+      const q=e.pts[p.j+1];if(!q)break;
+      const u=xy(p),v=xy(q);
+      if(!visible(u,100)&&!visible(v,100))continue;
+      if(vertical&&p.s>=post&&p.y>3){
+        path([xy(p,0),u],'#33576f',max(1.5,2.8*s));
+        path([xy(p,0),u],'#98aec150',1);post=p.s+41
+      }
+      const arrow=p.s>=next;
+      if(arrow)next=p.s+max(40,54/s);
+      spans[e.id].push({p,q,u,v,dir:depth(p),open:p.open||q.open,focus,hue,arrow,failed})
+    }
+  }
+  // Group short straight runs for smooth, continuous road boundaries.
+  const runs=[];
+  for(const e of edges){
+    let run;
+    for(const seg of spans[e.id]){
+      if(!run||seg.open!==run.open||seg.p.s-run.p.s>20||run.q!==seg.p){
+        run={...seg,list:[]};runs.push(run)
+      }
+      run.q=seg.q;run.list.push(seg);
+    }
+  }
+
+  function paintProp(item,i){
+    const color=errors.some(q=>q.prop===i)?red:item.type==='building'?'#b8a2ff':'#ff997f';
+    const [x,y]=xy(item),t=xy(item,item.height)[1],r=Routes.clamp(s*10,6,50);
+    if(!visible([x,y],abs(t-y)+40))return;
+    const active=selected('prop',i);
+    if(active)dot(x,y,r+5,color+'40',color,2);
+    if(!vertical){
+      dot(x,y,r,dark,color);label(item.type==='building'?'B':'T',x,y,color,11);return
+    }
+    if(item.type==='building'){
+      const w=r*1.35;
+      const corner=(u,v,h)=>[x+u*w,h+v*w*.44];
+      for(const j of [-1,1]){
+        face([corner(0,1,y),corner(j,0,y),corner(j,0,t),corner(0,1,t)],j===1?'#433e73':'#252f56');
+        path([corner(j,0,y),corner(j,0,t)],color,1.4);
+        for(let l=t+4;l<y;l+=max(4,5*s))path([corner(j,0,l),corner(0,1,l)],color+'76',1)
+      }
+      face([corner(0,-1,t),corner(1,0,t),corner(0,1,t),corner(-1,0,t)],color)
+    }else{
+      const h=y-t;
+      for(const j of [-1,1]){
+        path([[x+r*j,y],[x+r*.39*j,t+h*.53],[x+r*.22*j,t+h*.26],[x,t+h*.15]],color,max(1.5,s*1.45));
+        path([[x+r*j,y],[x-r*.39*j,t+h*.53],[x+r*.22*j,t+h*.26]],color+'b8',max(1,s*.9))
+      }
+      path([[x,t+h*.31],[x,t]],color,max(1.5,s));
+      dot(x,t,2.9,'#ffe5c4',color+'43',6);
+      for(const level of [.38,.43,.26]){
+        c.beginPath();c.ellipse(x,t+h*level,r*(level===.26?.46:.76),r*.26,0,0,2*Math.PI);
+        c.fillStyle=dark;c.fill();c.strokeStyle=color;c.lineWidth=2;c.stroke()
+      }
+      dot(x,y,4,dark,color)
+    }
+  }
+  for(const [i,item] of m.data.props.entries())runs.push({item,i,dir:depth(item)});
+  runs.sort((a,b)=>b.dir-a.dir);
+  for(const run of runs){
+    if(run.item){paintProp(run.item,run.i);continue}
+    const {p,q,hue,focus,list,open}=run,pts=[p,...list.map(t=>t.q)].map(t=>xy(t));
+    const rail=side=>[p,...list.map(t=>t.q)].map(t=>{
+      const [x,y]=xy(t),r=side*width*.53,phi=t.a+view.turn;
+      return [x+r*Math.cos(phi),y+r*k*Math.sin(phi)]
+    });
+    const left=rail(-1),right=rail(1);
+    const surface=left.concat([...right].reverse());
+    if(vertical){
+      for(const rim of [left,right]){
+        const wall=rim.concat([...rim].reverse().map(([x,y])=>[x,y+girder]));
+        face(wall,'#070f20')
+      }
+    }
+    const fill=run.failed?'#7f3e50':focus?(hue===gold?'#634332':'#135761'):'#1a3d55';
+    face(surface,fill);path(surface,fill,.85);
+    for(const side of [-1,1])if(open!==side){
+      const rim=side===1?right:left;
+      if(focus)path(rim,hue+'49',5);
+      path(rim,hue,focus?2.1:1.55)
+    }
+    if(width>8)path(pts,focus?'#fff1caab':'#9ecad67d',.9,[4,6]);
+    for(const seg of list)if(seg.arrow){
+      const [x,y]=seg.u,[u,v]=seg.v;
+      c.save();c.translate(x,y);c.rotate(Math.atan2(v-y,u-x));
+      const r=min(7,width*.38);
+      face([[-r,-r*.78],[r*1.18,0],[-r,r*.78],[-r*.52,0]],focus?'#fff7d9':'#9bfff2');
+      c.restore()
+    }
+  }
+  if((tool==='join'||tool==='extend')&&cursor){
+    path([xy(nodes[m.anchor]),cursor],mint,2,[6,6]);dot(...cursor,5,dark,mint)
+  }
+  const badges=[];
+  for(const n of [...nodes].sort((a,b)=>a.y-b.y)){
+    const [x,y]=xy(n),sel=selected('node',n.i),source=tool!=='pick'&&m.anchor===n.i;
+    const start=n.i===m.data.start,branch=n.out.length>1,merge=n.ins.length>1;
+    const col=errors.some(t=>t.point===n.i)?red:sel||source?mint:branch||merge?'#f5d590':start?mint:'#bcf1fb';
+    const r=small?9:11;
+    if(sel||source)dot(x,y,r+6,mint+'34',mint+'8c',1);
+    dot(x,y,r,sel||source?col:dark,col,2);
+    label(String(n.i+1),x,y+.5,sel||source?dark:col,n.i>98?8:10.5);
+    if(sel||source){
+      const phi=n.a*Routes.rad+view.turn;
+      const rad=Math.atan2(-k*Math.cos(phi),Math.sin(phi));
+      c.save();c.translate(x,y);c.rotate(rad);
+      path([[r+6,0],[r+27,0]],mint,1.7);
+      face([[r+25,-4],[r+33,0],[r+25,4]],mint);c.restore()
+    }
+    if(s>.42&&(start||branch||merge||n.ins.some(i=>edges[i].turns)||n.out.some(i=>edges[i].turns))){
+      const text=start?'START':branch?'分岐':merge?'合流':(n.ins.some(i=>edges[i].turns)?'出口 ':'入口 ')+n.y+' m';
+      badges.push({text,x:x+(start||branch||merge?18:-85),y,col})
+    }
+  }
+  for(const {text,x,y,col} of badges){
+    const w=text.length>4?68:45;
+    box(x,y-10,w,20,'#071627eb',col+'55',6);label(text,x+w/2,y+.5,col,10)
+  }
+  if(view.flat){
+    for(const e of edges)if(e.turns){
+      const p=Routes.at(e,e.len/(e.turns*2)),[x,y]=xy(p);
+      box(x-30,y-11,60,22,dark,gold,6);label(e.turns+' 周',x,y,gold,11)
+    }
+  }
+  if(!small&&!tiny){
+    const n=step*(step*s<42?2:1),x=23,y=h-85;
+    path([[x,y-4],[x,y],[x+n*s,y],[x+n*s,y-4]],'#a6c6d8',1.5);
+    label(n+' m',x,y-14,'#bbd7e6',10,'left');
+    const u=w-44,v=48;
+    dot(u,v,24,'#0a1a2cad','#4e758c',1);
+    c.save();c.translate(u,v);c.rotate(view.turn);
+    face([[0,-18],[-7,9],[0,5],[7,9]],mint);c.restore();
+    label('+Z',u,v+37,'#a5bdcc',10)
+  }
+  return P
+}
+
+// studio.js
+const $=id=>document.getElementById(id);
+const board=$('board'),inspector=$('fields'),tools=[...document.querySelectorAll('[data-tool]')];
+const storage='skyline.routes.v2',view={x:0,z:0,s:1,turn:-.46,flat:false,dy:0};
+const {min,max,abs,hypot,round}=Math,limit=Routes.clamp;
+let m,tool='pick',cursor,P,pending=false,toast,external=false,warning='',sample=false;
+function loadDraft(){
+  let data=spiralMap,id=-1;
+  try{
+    if(location.hash==='#spiral')external=true;
+    else if(location.hash.startsWith('#road=')){
+      ({data,id}=Routes.decode(location.hash));external=true
+    }else if(location.hash.startsWith('#map=')){
+      const legacy=Tracks.trip(bayMap,location.hash);
+      if(legacy.invalid)throw Error();
+      data=RouteDraft.convert(legacy.data);external=true
+    }else{
+      try{const json=localStorage.getItem(storage);if(json)data=JSON.parse(json)}
+      catch{warning='端末の保存データを読み込めませんでした'}
+    }
+    m=new RouteDraft(data)
+  }catch{m=new RouteDraft(spiralMap);warning='マップを読み込めません。見本を開きました'}
+  sample=JSON.stringify(m.data)===JSON.stringify(spiralMap);
+  if(Number.isInteger(id)&&m.net.edges[id])m.mark('edge',id);
+  else if(sample)m.mark('edge',4);
+  $('saved').textContent=external?'リンクから読込':sample?'見本コース':'下書きを復元';
 }
 function save(){
   try{
-    localStorage.setItem(storageKey,JSON.stringify({data:model.data,focus:model.focus,view}));
-    saved=true
-  }catch{saved=false}
-  if(saved&&location.hash.startsWith('#map=')){
-    try{window.history.replaceState(null,'',location.pathname+location.search)}catch{}
-  }
-  el('saved').textContent=saved?'端末に保存済み':'一時編集中'
+    localStorage.setItem(storage,JSON.stringify(m.data));
+    $('saved').textContent='端末に保存済み';
+    if(external){
+      try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+      external=false
+    }
+  }catch{$('saved').textContent='保存不可 ・ JSON推奨';message('自動保存できません。ファイルから書き出してください',true)}
 }
-function paint(){
-  raf=0;
-  marks=drawPlan(board,model,view,lots);
-  drawStrip(strip,model,view,stage().height/view.s);
-  const region=Tracks.zone(view.z);
-  zones.forEach((btn,i)=>btn.setAttribute('aria-pressed',i===region?'true':'false'));
-  el('land').value=String(model.data.areas[region]);
-  el('districtName').textContent=Tracks.districts[region][0]+'の景観'
+function message(text,bad=false){
+  clearTimeout(toast);$('status').textContent=text;
+  $('status').classList.toggle('error',bad);
+  toast=setTimeout(()=>$('status').textContent='',bad?3900:2050)
 }
-function queue(){if(!raf)raf=requestAnimationFrame(paint)}
-function center(offset=0){
-  const p=model.current;view.x=p.x;view.z=p.z+offset;
-  queue()
-}
-function home(){
-  view.s=homeScale();
-  view.x=model.road.x(83);view.z=stage().height/view.s*.36;
-  queue()
-}
-function refreshLots(){lots=Tracks.parcels(model.data,model.road)}
-function departure(){return Tracks.approachStart(model.road,model.current)}
-function sync(){
-  const p=model.current,stats=model.stats;
-  el('km').textContent=(stats.distance/1000).toFixed(2)+' km';
-  el('radius').textContent=stats.radius<100000?round(stats.radius)+' m':'直線';
-  el('total').textContent=model.data.items.length+' 件';
-  el('station').textContent='Z  '+p.z+' m';
-  const point=p.type==='point';
-  const name=point?'道路点 '+String(model.focus.index+1).padStart(2,'0'):types[p.type].name;
-  el('what').textContent=name+'　'+p.z+' m';
-  el('what').style.color=pinColors[p.type];
-  el('del').hidden=point;
-  el('undo').disabled=model.past.length===0;el('redo').disabled=model.future.length===0;
-  el('check').classList.toggle('error',!!stats.issue);
-  el('feedback').textContent=stats.issue?stats.issue.z+' m　'+stats.issue.message:
-    '配置チェック済み　'+(stats.distance/1000).toFixed(2)+' km';
-  el('from').textContent='試走の開始地点　'+departure()+' m';
-  el('test').title=departure()+' mから試走する';
-  fields.forEach(({key,input,range})=>{
-    if(input!==document.activeElement)input.value=String(p[key]);
-    if(range)range.value=String(p[key])
-  });
-  queue()
-}
-function changed(force=false){
-  if(force)inspector();
-  refreshLots();save();sync()
-}
-function finish(){
-  if(pending){
-    const before=pending;pending=null;
-    if(model.commit(before))changed();
+function draw(){
+  if(!pending){
+    pending=true;requestAnimationFrame(()=>{pending=false;P=drawStudio(board,m,view,tool,cursor)})
   }
 }
-function options(list,items){
-  items.forEach((name,i)=>{
-    const opt=document.createElement('option');opt.value=String(i);opt.textContent=name;list.append(opt)
-  })
+function frame(mode='all'){frameMap(board,m,view,mode);draw()}
+function syncView(){
+  $('iso').setAttribute('aria-pressed',String(!view.flat));
+  $('flat').setAttribute('aria-pressed',String(view.flat));
+  $('cw').disabled=$('ccw').disabled=view.flat
 }
-function inspector(){
-  fields=[];const panel=el('fields');panel.replaceChildren();
-  const p=model.current,kind=types[p.type];
-  function field(key,name,lo,hi,choices=null){
-    const box=document.createElement('div'),row=document.createElement('label');
-    row.className='row';row.textContent=name;box.append(row);
-    const unit=document.createElement('span');unit.className='field';row.append(unit);
-    const input=document.createElement(choices?'select':'input');unit.append(input);
-    input.setAttribute('aria-label',name);
-    let range;
-    if(choices)options(input,choices);
-    else{
-      input.type='number';input.min=lo;input.max=hi;input.step=1;
-      unit.append('m');
-      range=document.createElement('input');range.type='range';range.min=lo;range.max=hi;range.step=1;
-      range.setAttribute('aria-label',name+'のスライダー');box.append(range);
-      range.oninput=()=>{
-        if(!pending)pending=model.snapshot();
-        model.edit({[key]:Number(range.value)},true);
-        if(key==='z')center();
-        sync()
-      };
-      range.onchange=finish;range.onblur=finish
+function setTool(name){
+  tool=name;cursor=null;
+  for(const b of tools)b.setAttribute('aria-pressed',String(tool===b.dataset.tool));
+  const no=m.anchor+1;
+  const desc={pick:'',extend:'地点 '+no+' から延長 ・ 空き地か接続先をタップ',join:'地点 '+no+' の接続先をタップ',
+    helix:'螺旋を挿入する地点をタップ',fork:'分岐を作る地点をタップ',building:'ビルの位置をタップ',beacon:'展望塔の位置をタップ'};
+  $('tip').textContent=desc[tool];$('tip').hidden=tool==='pick';
+  board.classList.toggle('placing',tool!=='pick');draw()
+}
+function count(){
+  return (m.net.length/1000).toFixed(2)+' km'
+}
+function stats(){
+  const {errors,forks,merges,steep}=m.net;
+  $('length').textContent=count();$('forks').textContent=forks+' / '+merges;
+  $('grade').textContent=(steep*100).toFixed(1)+'%';
+  $('check').classList.toggle('error',!!errors.length);
+  $('feedback').textContent=errors.length?'⚠ '+errors[0].msg+' ›':count()+'　分岐 '+forks+' ・ 合流 '+merges+'　試走可';
+  $('undo').disabled=!m.undo.length;$('redo').disabled=!m.redo.length;
+  $('density').selectedIndex=m.data.sky;
+}
+function refresh(dirty=false){
+  setTool(tool);stats();fields();if(dirty)save()
+}
+function run(op,mode=null){
+  try{
+    m.change(op);refresh(true);if(mode)frame(mode);return true
+  }catch(error){message(error.message,true);refresh();return false}
+}
+function mark(kind,i,center=false){
+  m.mark(kind,i);setTool('pick');fields();
+  if(center)frame('selection')
+}
+function pickList(){
+  const create=name=>document.createElement(name);
+  const list=$('pick');list.replaceChildren();
+  const add=(kind,title,items,describe)=>{
+    if(!items.length)return;
+    const group=create('optgroup');group.label=title;
+    items.forEach((item,i)=>{
+      const entry=create('option');entry.value=kind+'-'+i;entry.textContent=describe(item,i);
+      group.append(entry)
+    });
+    list.append(group)
+  };
+  add('node','地点',m.net.nodes,(n,i)=>'地点 '+(i+1)+'　'+(i===m.data.start?'スタート　':n.out.length>1?'分岐　':n.ins.length>1?'合流　':'')+n.y+' m');
+  add('edge','区間',m.net.edges,(e,i)=>(e.turns?'螺旋':'道路')+' '+(i+1)+'　'+(e.from+1)+' → '+(e.to+1)+'　'+round(e.len)+' m');
+  add('prop','設備',m.data.props,(p,i)=>(p.type==='beacon'?'展望塔 ':'ビル ')+(i+1));
+  list.value=m.pick.kind+'-'+m.pick.i
+}
+function fields(){
+  pickList();inspector.replaceChildren();$('commands').replaceChildren();
+  const {kind,i}=m.pick;
+  const make=(tag,parent,cls,text)=>{
+    let el=document.createElement(tag);
+    if(cls)el.className=cls;
+    if(text)el.textContent=text;
+    parent.append(el);return el
+  };
+  function field(title,value,unit,lo,hi,apply){
+    const wrap=make('div',inspector);
+    const row=make('label',wrap,'row',title);
+    const area=make('span',row,'field');
+    const input=make('input',area),slider=make('input',wrap);
+    make('span',area,null,unit);
+    input.type='number';slider.type='range';
+    const val=()=>typeof value==='function'?value():value;
+    for(const el of [input,slider]){
+      el.min=lo;el.max=hi;el.step=1;el.value=val();
+      el.setAttribute('aria-label',title+(el===slider?' スライダー':''))
+    }
+    if(hi===5000){
+      slider.min=max(lo,val()-220);slider.max=min(hi,val()+220)
     }
     input.onchange=()=>{
-      finish();
-      if(input.value!==''&&Number.isFinite(Number(input.value))){
-        model.edit({[key]:Number(input.value)});
-        if(key==='z'||key==='x'||key==='d')center();
-        changed()
-      }
-      input.value=String(model.current[key])
+      if(input.value===''||!Number.isFinite(Number(input.value))){input.value=val();return}
+      run(()=>apply(limit(round(Number(input.value)),lo,hi)))
     };
-    input.onkeydown=e=>{if(e.key==='Enter')input.blur()};
-    fields.push({key,input,range});panel.append(box)
-  }
-  if(!kind){
-    field('x','東西位置',-210,210);field('v','道路の高さ',-10,18)
-  }else{
-    field('z','位置',0,4499);
-    if(kind.size)field('d','左右位置',-140,140);
-    if(p.type==='sign')field('v','行き先',0,4,Tracks.districts.map(d=>d[0]));
-    else field('v','高さ',kind.low,kind.high)
-  }
-}
-function select(kind,index,move=true){
-  finish();model.select(kind,index);inspector();sync();
-  if(move)center()
-}
-function setTool(type){
-  tool=type;
-  tools.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kind===tool)));
-  board.classList.toggle('placing',type!=='pick');
-  el('tip').textContent=type==='pick'?'水色の点を左右にドラッグ　背景で地図を移動':
-    types[type].name+'を置く'+(types[type].size?'場所':'道路の位置')+'をタップ'
-}
-tools.forEach(b=>b.onclick=()=>setTool(tool===b.dataset.kind?'pick':b.dataset.kind));
-function jump(z){
-  view.z=wrap(z);view.x=model.road.x(view.z);queue()
-}
-Tracks.districts.forEach((zone,i)=>{
-  const btn=document.createElement('button');btn.textContent=zone[0];
-  btn.onclick=()=>{select('point',i*6);view.s=homeScale();jump(i*900+140)};
-  zones.push(btn);el('zones').append(btn)
-});
-options(el('land'),Tracks.terrain);
-el('land').onchange=e=>{finish();model.area(Tracks.zone(view.z),Number(e.target.value));changed()};
-function history(redo){
-  finish();if(!model.history(redo))return;
-  setTool('pick');changed(true);center();message(redo?'やり直しました':'元に戻しました')
-}
-el('undo').onclick=()=>history(false);el('redo').onclick=()=>history(true);
-el('del').onclick=()=>{
-  if(model.focus.kind!=='item')return;
-  finish();model.remove();changed(true);message('設備を削除しました')
-};
-function cycle(dir){
-  const locations=[...model.data.points.map((_,index)=>({kind:'point',index,z:index*150})),
-    ...model.data.items.map((p,index)=>({kind:'item',index,z:p.z}))].sort((a,b)=>a.z-b.z);
-  const i=locations.findIndex(a=>a.kind===model.focus.kind&&a.index===model.focus.index);
-  const next=locations[wrap(i+dir,locations.length)];
-  select(next.kind,next.index)
-}
-el('prev').onclick=()=>cycle(-1);el('next').onclick=()=>cycle(1);
-el('center').onclick=()=>center();
-function zoom(s,dx=0,dy=0){
-  s=clamp(s,.35,6.5);
-  view.x+=dx*(1/view.s-1/s);view.z-=dy*(1/view.s-1/s);view.s=s;queue()
-}
-el('zin').onclick=()=>zoom(view.s*1.32);el('zout').onclick=()=>zoom(view.s/1.32);
-board.addEventListener('wheel',e=>{
-  e.preventDefault();const r=stage();
-  zoom(view.s*Math.exp(-e.deltaY*.0014),e.clientX-r.left-r.width*.5,e.clientY-r.top-r.height*.5)
-},{passive:false});
-function pos(e){
-  const r=stage(),x=e.clientX-r.left,y=e.clientY-r.top;
-  return {x,y,u:view.x+(x-r.width/2)/view.s,z:view.z-(y-r.height/2)/view.s}
-}
-function pinch(){
-  const [a,b]=active.values();
-  return {x:(a.x+b.x)*.5,y:(a.y+b.y)*.5,len:max(1,hypot(a.x-b.x,a.y-b.y))}
-}
-board.addEventListener('pointerdown',e=>{
-  if(e.button!==0||active.size>=2)return;
-  finish();board.setPointerCapture(e.pointerId);
-  const pt=pos(e);active.set(e.pointerId,pt);
-  board.classList.add('grabbing');
-  if(active.size===2){
-    if(drag?.mark){model.restore(drag.before);refreshLots();sync()}
-    drag={pinch:pinch()};return
-  }
-  let mark=null,best=e.pointerType==='mouse'?17:25;
-  if(tool==='pick'){
-    for(const a of marks){
-      const dist=hypot(pt.x-a.x,pt.y-a.y);
-      if(dist<best){mark=a;best=dist}
-    }
-    if(mark)select(mark.kind,mark.index,false)
-  }
-  drag={pt,mark,before:model.snapshot(),moved:false}
-});
-board.addEventListener('pointermove',e=>{
-  if(!active.has(e.pointerId)||!drag)return;
-  const pt=pos(e);active.set(e.pointerId,pt);
-  if(active.size===2){
-    const now=pinch(),old=drag.pinch,r=stage();
-    zoom(view.s*now.len/old.len,old.x-r.width/2,old.y-r.height/2);
-    view.x=clamp(view.x-(now.x-old.x)/view.s,-475,475);view.z+=(now.y-old.y)/view.s;
-    drag.pinch=now;queue();return
-  }
-  if(drag.pinch)return;
-  const {mark,before}=drag;
-  const dx=pt.x-drag.pt.x,dy=pt.y-drag.pt.y;
-  if(!drag.moved&&hypot(dx,dy)<4)return;
-  drag.moved=true;
-  if(mark){
-    if(mark.kind==='point')model.edit({x:before.data.points[mark.index][0]+dx/view.s},true);
-    else{
-      const p=before.data.items[mark.index],z=wrap(round(p.z-dy/view.s));
-      const d=types[p.type].size?model.road.offset(model.road.at(p.z,p.d)+dx/view.s,z):0;
-      model.edit({z,d},true)
-    }
-    sync()
-  }else{
-    view.x=clamp(view.x-dx/view.s,-475,475);view.z+=dy/view.s;
-    drag.pt=pt;queue()
-  }
-});
-function lift(e){
-  if(!active.has(e.pointerId))return;
-  active.delete(e.pointerId);
-  if(active.size)return;
-  if(drag&&!drag.pinch){
-    if(e.type==='pointercancel'&&drag.mark){
-      model.restore(drag.before);refreshLots();sync()
-    }else if(drag.mark&&drag.moved){
-      if(model.commit(drag.before))changed()
-    }else if(!drag.moved&&tool!=='pick'&&e.type==='pointerup'){
-      const {z,u}=pos(e),kind=types[tool];
-      const d=kind.size?model.road.offset(u,z):0;
+    let old=null;
+    slider.oninput=()=>{
+      if(!old)old=m.capture();
       try{
-        model.add(tool,z,d);setTool('pick');changed(true);
-        message(model.stats.issue?.message||'設備を配置しました',!!model.stats.issue)
-      }catch(err){message(err.message,true)}
+        apply(+slider.value);m.refresh(true);
+        input.value=slider.value;stats();draw()
+      }catch(err){m.restore(old);old=null;refresh();message(err.message,true)}
+    };
+    function finish(){
+      if(!old)return;
+      try{m.finish(old);refresh(true)}
+      catch(err){m.restore(old);message(err.message,true);refresh()}
+      old=null
     }
+    slider.onchange=finish;slider.onpointercancel=finish;slider.onblur=finish;
   }
-  board.classList.remove('grabbing');drag=null;
+  function choice(title,values,value,apply){
+    const row=make('label',make('div',inspector,'wide'),'choice',title);
+    const select=make('select',row);select.setAttribute('aria-label',title);
+    for(const [key,text] of values)make('option',select,null,text).value=key;
+    select.value=value;select.onchange=()=>run(()=>apply(select.value))
+  }
+  function command(text,fn,key){
+    const el=make('button',$('commands'),null,text);
+    el.onclick=fn;if(key)el.id=key
+  }
+  if(kind==='node'){
+    const n=m.net.nodes[i];
+    for(const [key,title,unit,lo,hi] of [['x','東西 X','m',-5000,5000],['z','南北 Z','m',-5000,5000],['y','高さ','m',-8,160],['a','向き','°',-180,180]]){
+      field(title,n[key],unit,lo,hi,v=>m.setNode(i,{[key]:v}))
+    }
+    if(n.out.length){
+      if(m.data.start!==i)command('始点に設定',()=>run(()=>m.data.start=i));
+      command('ここから試走',()=>test(n.out[0]),'startHere')
+    }
+    if(n.out.length<2)command('分岐を作成',()=>insert('fork',i));
+    command('螺旋を挿入',()=>insert('helix',i))
+  }else if(kind==='edge'){
+    const e=m.data.links[i],A=m.data.nodes[e.from],B=m.data.nodes[e.to];
+    if(e.turns){
+      field('半径',e.radius,'m',36,220,v=>e.radius=v);
+      const pitch=(B.y-A.y)/e.turns;
+      field('周回数',e.turns,'周',1,4,v=>{
+        e.turns=v;B.y=limit(A.y+round(pitch*v),-8,160)
+      });
+      field('高低差',B.y-A.y,'m',-8-A.y,160-A.y,v=>B.y=A.y+v);
+      choice('回転方向',[[1,'右回り'],[-1,'左回り']],e.hand,v=>e.hand=+v)
+    }else{
+      field('曲線の強さ',e.pull,'%',14,80,v=>e.pull=v);
+      field('始点の向き',A.a,'°',-180,180,v=>m.setNode(e.from,{a:v}));
+      field('終点の向き',B.a,'°',-180,180,v=>m.setNode(e.to,{a:v}));
+      field('終点の高さ',B.y,'m',-8,160,v=>m.setNode(e.to,{y:v}));
+      command('中間点を追加',()=>run(()=>m.split(i)))
+    }
+    command('始点 '+(e.from+1),()=>mark('node',e.from));
+    command('終点 '+(e.to+1),()=>mark('node',e.to));
+    command('ここから試走',()=>test(i),'startHere')
+  }else{
+    const item=m.data.props[i];
+    choice('種類',[['beacon','展望塔'],['building','ビル']],item.type,v=>item.type=v);
+    field('東西 X',item.x,'m',-5000,5000,v=>item.x=v);
+    field('南北 Z',item.z,'m',-5000,5000,v=>item.z=v);
+    field('高さ',item.height,'m',12,170,v=>item.height=v)
+  }
 }
-for(const event of ['pointerup','pointercancel','lostpointercapture'])board.addEventListener(event,lift);
-function scrub(e){
-  const r=strip.getBoundingClientRect();
-  jump(clamp((e.clientX-r.left)/r.width*4500,0,4499))
+function showIssue(){
+  const problem=m.net.errors[0];
+  if(!problem){message('形状チェックで問題は見つかりませんでした');return}
+  const {id,point,prop,msg}=problem;
+  if(id>=0)mark('edge',id,true);
+  else if(point>=0)mark('node',point,true);
+  else if(prop>=0)mark('prop',prop,true);
+  message(msg,true)
 }
-strip.onpointerdown=e=>{strip.setPointerCapture(e.pointerId);scrub(e)};
-strip.onpointermove=e=>{if(strip.hasPointerCapture(e.pointerId))scrub(e)};
-strip.onpointerup=e=>{
-  const z=min(29,round(view.z/150));
-  select('point',wrap(z,30),false)
-};
-function locateIssue(){
-  const err=model.stats.issue;
-  if(!err){center();return}
-  select(err.index<0?'point':'item',err.index<0?wrap(round(err.z/150),30):err.index);
-  view.z=err.z;view.x=model.road.x(view.z);message(err.message,true)
+function test(id=-1){
+  if(m.net.errors.length){showIssue();return}
+  location.href='./index.html'+Routes.encode(m.data,id)
 }
-el('check').onclick=locateIssue;
-el('test').onclick=()=>{
-  finish();
-  if(model.stats.issue){locateIssue();return}
-  save();location.href='./index.html'+Tracks.link(model.data,departure())
-};
-el('files').onclick=()=>{
-  finish();
-  el('saveInfo').textContent=(saved?'この端末に下書きを保存しました。':'マップはJSONで保存できます。')+
-    '編集しても公開中の通常コースは変わりません。';
-  filemenu.showModal()
-};
-el('closeFiles').onclick=()=>filemenu.close();
-function replace(data,notice){
-  model.replace(data);filemenu.close();setTool('pick');changed(true);home();message(notice)
+function insert(type,i){
+  setTool('pick');
+  if(run(()=>type==='fork'?m.branch(i):m.spiral(i))){
+    if(type==='helix')frame('selection');
+    else frame();
+    if(!m.net.errors.length)message(type==='fork'?'分岐を作成しました':'螺旋を挿入しました')
+  }
 }
-el('original').onclick=()=>replace(bayMap,'公開コースを読み込みました');
-el('blank').onclick=()=>replace(Tracks.blank(),'直線の道路を用意しました');
-el('open').onclick=()=>el('file').click();
-el('file').onchange=async e=>{
-  const f=e.target.files[0];if(!f)return;
-  try{
-    if(f.size>80000)throw Error('80 KB以下のJSONを選んでください');
-    replace(Tracks.parse(JSON.parse(await f.text())),'マップを読み込みました')
-  }catch(err){filemenu.close();message(err instanceof SyntaxError?'JSONを確認してください':err.message,true)}
-  e.target.value=''
+function undo(redo=false){
+  setTool('pick');m.history(redo);refresh(true);frame()
+}
+$('undo').onclick=()=>undo();$('redo').onclick=()=>undo(true);
+$('density').onchange=()=>run(()=>m.data.sky=$('density').selectedIndex);
+$('del').onclick=()=>{setTool('pick');run(()=>m.remove())};
+$('pick').onchange=()=>{
+  const [k,i]=$('pick').value.split('-');mark(k,+i,true)
 };
-el('download').onclick=()=>{
-  filemenu.close();if(model.stats.issue){locateIssue();return}
-  const url=URL.createObjectURL(new Blob([model.output()],{type:'application/json'}));
-  const a=document.createElement('a');a.href=url;a.download='bay.json';a.click();
-  setTimeout(()=>URL.revokeObjectURL(url),30000)
+$('check').onclick=showIssue;$('test').onclick=()=>test();
+for(const b of tools)b.onclick=()=>setTool(tool===b.dataset.tool?'pick':b.dataset.tool);
+function current(){
+  const {width,height}=board.getBoundingClientRect();
+  return projection(view,width,height)
+}
+function zoom(k,x,y){
+  const p=current();x??=p.w/2;y??=p.h/2;
+  const a=p.world(x,y);
+  view.s=limit(view.s*k,.015,7);
+  const b=current().world(x,y);
+  view.x+=a.x-b.x;view.z+=a.z-b.z;draw()
+}
+$('zin').onclick=()=>zoom(1.37);$('zout').onclick=()=>zoom(1/1.37);
+$('fit').onclick=()=>frame();$('center').onclick=()=>frame('selection');
+$('flat').onclick=()=>{view.flat=true;view.turn=0;syncView();frame()};
+$('iso').onclick=()=>{view.flat=false;view.turn=-.46;syncView();frame()};
+$('ccw').onclick=()=>{view.turn-=Math.PI/8;draw()};
+$('cw').onclick=()=>{view.turn+=Math.PI/8;draw()};
+function hit(x,y,nodesOnly=false){
+  const {xy}=current();
+  const dist=([u,v])=>hypot(x-u,y-v);
+  let best=19,item;
+  for(const n of m.net.nodes){
+    const d=dist(xy(n));
+    if(d<=best&&!(tool==='join'&&n.i===m.anchor)){best=d;item={kind:'node',i:n.i}}
+  }
+  if(item||nodesOnly)return item;
+  for(const [i,o] of m.data.props.entries()){
+    const [u,v]=xy(o),t=xy(o,o.height)[1];
+    const d=hypot(x-u,y-limit(y,t,v));
+    if(d<best){best=d;item={kind:'prop',i}}
+  }
+  if(item)return item;
+  best=max(11,8*view.s);
+  for(const e of m.net.edges)for(const p of e.pts){
+    const d=dist(xy(p));if(d<best){item={kind:'edge',i:e.id};best=d}
+  }
+  return item
+}
+function tap(x,y){
+  const target=hit(x,y,tool!=='pick');
+  if(tool==='pick'){
+    if(target)mark(target.kind,target.i);
+    return
+  }
+  if(tool==='fork'||tool==='helix'){
+    if(target)insert(tool,target.i);else message('番号が付いた地点を選んでください');
+    return
+  }
+  const pos=current().world(x,y,tool==='extend'?m.data.nodes[m.anchor].y:0);
+  const X=limit(round(pos.x),-5000,5000),Z=limit(round(pos.z),-5000,5000);
+  if(tool==='extend'||tool==='join'){
+    if(m.net.nodes[m.anchor].out.length>1){message('ここにはすでに2本の出口があります',true);return}
+    if(target){
+      if(run(()=>m.connect(m.anchor,target.i)))setTool('pick')
+    }else if(tool==='extend')run(()=>m.append(m.anchor,X,Z));
+    else message('つなぐ先の地点を選んでください')
+  }else{
+    run(()=>{
+      const index=m.data.props.push({x:X,z:Z,type:tool,height:tool==='beacon'?85:54})-1;
+      m.mark('prop',index)
+    });
+    setTool('pick')
+  }
+}
+const touches=new Map();
+let drag=null,pinch=null;
+function position(e){
+  const rect=board.getBoundingClientRect();
+  return [e.clientX-rect.left,e.clientY-rect.top]
+}
+function distance(){
+  const [[x,y],[u,v]]=[...touches.values()];
+  return {x:(x+u)/2,y:(y+v)/2,r:max(1,hypot(x-u,y-v))}
+}
+function pan(a,b){
+  const proj=current(),u=proj.world(...a),v=proj.world(...b);
+  view.x+=u.x-v.x;view.z+=u.z-v.z;draw()
+}
+board.onpointerdown=e=>{
+  if(e.button!==0||touches.size>=2)return;
+  board.setPointerCapture(e.pointerId);
+  const [x,y]=position(e);touches.set(e.pointerId,[x,y]);
+  if(touches.size===2){
+    if(drag?.old){m.restore(drag.old);refresh()}
+    drag=null;pinch=distance();return
+  }
+  const target=tool==='pick'&&hit(x,y);
+  drag={x,y,last:[x,y],orig:current(),target,moved:false}
 };
+board.onpointermove=e=>{
+  const [x,y]=position(e);
+  if(!touches.has(e.pointerId)){
+    if(e.pointerType!=='touch'&&(tool==='join'||tool==='extend')){cursor=[x,y];draw()}
+    return
+  }
+  touches.set(e.pointerId,[x,y]);
+  if(pinch&&touches.size===2){
+    const now=distance();
+    pan([pinch.x,pinch.y],[now.x,now.y]);zoom(now.r/pinch.r,now.x,now.y);pinch=now;return
+  }
+  if(!drag)return;
+  if(!drag.moved&&hypot(x-drag.x,y-drag.y)<5)return;
+  drag.moved=true;board.classList.add('grabbing');
+  const t=drag.target;
+  if(!t||t.kind==='edge')pan(drag.last,[x,y]);
+  else{
+    if(!drag.old){m.mark(t.kind,t.i);drag.old=m.capture()}
+    const base=(t.kind==='node'?drag.old.data.nodes:drag.old.data.props)[t.i];
+    const a=drag.orig.world(x,y),b=drag.orig.world(drag.x,drag.y);
+    const pos={x:limit(round(base.x+a.x-b.x),-5000,5000),z:limit(round(base.z+a.z-b.z),-5000,5000)};
+    try{
+      if(t.kind==='node')m.setNode(t.i,pos);
+      else Object.assign(m.data.props[t.i],pos);
+      m.refresh(true);draw()
+    }catch(err){m.restore(drag.old);drag=null;message(err.message,true);refresh();return}
+  }
+  drag.last=[x,y]
+};
+function lift(e){
+  if(!touches.delete(e.pointerId))return;
+  if(touches.size<2)pinch=null;
+  board.classList.remove('grabbing');
+  if(!drag)return;
+  if(drag.old){
+    if(e.type==='pointerup'){m.finish(drag.old);refresh(true)}
+    else{m.restore(drag.old);refresh()}
+  }else if(!drag.moved&&e.type==='pointerup')tap(...position(e));
+  drag=null
+}
+board.onpointerup=board.onlostpointercapture=board.onpointercancel=lift;
+board.onpointerleave=()=>{cursor=null;draw()};
+board.addEventListener('wheel',e=>{
+  e.preventDefault();zoom(Math.exp(-limit(e.deltaY,-165,165)*.0023),...position(e))
+},{passive:false});
 window.addEventListener('keydown',e=>{
-  if(filemenu.open||e.target.matches('input,select')||active.size)return;
-  if(e.key==='Escape')setTool('pick');
-  if(e.key==='Delete')el('del').click();
-  if((e.ctrlKey||e.metaKey)&&['KeyZ','KeyY'].includes(e.code)){
-    e.preventDefault();history(e.shiftKey||e.code==='KeyY')
-  }
+  if($('filemenu').open||e.target.matches('input, select')||drag)return;
+  if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){
+    e.preventDefault();undo(e.shiftKey||e.key.toLowerCase()==='y')
+  }else if(e.key==='Escape')setTool('pick');
+  else if(e.key==='Delete'&&!e.repeat)$('del').click()
 });
-if(cached?.focus&&JSON.stringify(cached.data)===JSON.stringify(model.data)){
-  const {kind,index}=cached.focus;
-  if(Number.isInteger(index)&&index>=0&&(kind==='point'?index<30:kind==='item'&&index<model.data.items.length)){
-    model.select(kind,index);
-    if(cached.view&&['x','z','s'].every(k=>Number.isFinite(cached.view[k]))&&
-       abs(cached.view.x)<1000&&abs(cached.view.z)<1e7&&cached.view.s>=.35&&cached.view.s<=6.5){
-      Object.assign(view,cached.view);remembered=true
-    }
-  }
-  saved=true
+$('files').onclick=()=>{
+  $('saveInfo').textContent=count()+' ・ '+m.data.nodes.length+' 地点 ・ '+m.data.links.length+' 区間　'+$('saved').textContent;
+  $('filemenu').showModal()
+};
+$('closeFiles').onclick=()=>$('filemenu').close();
+function replace(data,demo=false){
+  try{
+    m.replace(data);
+    if(demo)m.mark('edge',4);
+    setTool('pick');refresh(true);
+    view.flat=false;view.turn=-.46;syncView();frame(demo?'demo':'all');
+    message('マップを読み込みました')
+  }catch(e){message(e.message,true)}
+  $('filemenu').close()
 }
-if(!remembered)home();
-if(entry.custom&&!remembered){select('point',wrap(round(entry.start/150),30));jump(entry.start+80)}
-el('saved').textContent=saved?'端末に保存済み':entry.custom?'試走マップ':'公開コース';
-setTool('pick');inspector();refreshLots();sync();
-if(entry.invalid)message('試走リンクを読み込めませんでした',true);
-window.addEventListener('resize',queue);
-if(typeof ResizeObserver!=='undefined')new ResizeObserver(queue).observe(board);
+$('blank').onclick=()=>{
+  const data=Routes.blank();
+  data.nodes.push({x:0,z:180,y:0,a:0});data.links.push({from:0,to:1,pull:35});
+  replace(data);mark('node',1);frame('new')
+};
+$('original').onclick=()=>replace(spiralMap,true);
+$('bay').onclick=()=>replace(RouteDraft.convert(bayMap));
+$('open').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+  const file=$('file').files[0];if(!file)return;
+  try{
+    if(file.size>120000)throw Error();
+    const data=JSON.parse(await file.text());
+    replace(data.version===2?data:RouteDraft.convert(data))
+  }catch{$('filemenu').close();message('対応するマップのJSONを選んでください',true)}
+  $('file').value=''
+};
+$('download').onclick=()=>{
+  const a=document.createElement('a');
+  const url=URL.createObjectURL(new Blob([JSON.stringify(m.data,null,2)],{type:'application/json'}));
+  a.href=url;a.download='skyline-network.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);$('filemenu').close()
+};
+loadDraft();syncView();refresh();frame(sample?'demo':'all');
+if(warning)message(warning,true);
+let resizeTimer;
+window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(draw,80)});
 })();
 </script>
 </body>

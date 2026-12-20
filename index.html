@@ -111,7 +111,7 @@ small{font-size:11px;font-weight:900;font-style:italic;color:var(--accent);lette
     <svg viewBox="0 0 46 29" fill="currentColor" aria-hidden="true"><path d="M0 27 23 2h9L15 27ZM20 27 35 2h5l5 25Z"/></svg>
     <span>SKYLINE <em>DRIVE</em></span>
   </div>
-  <div class="place"><b>B7</b><span id="mapTitle">湾岸高速</span><i></i><span id="district">星浜ベイエリア</span></div>
+  <div class="place"><b id="code">B7</b><span id="mapTitle">湾岸高速</span><i></i><span id="district">星浜ベイエリア</span></div>
 </header>
 <nav aria-label="走行設定">
   <button id="camera" aria-label="視点切替" title="視点切替 (C)"><svg viewBox="0 0 24 24"><path d="M3 6.5h11v11H3zM14 10l7-4v12l-7-4Z"/></svg></button>
@@ -156,7 +156,7 @@ small{font-size:11px;font-weight:900;font-style:italic;color:var(--accent);lette
       <button type="button" id="recover">車を中央へ</button>
       <button type="button" id="restart">最初から</button>
     </div>
-    <a id="edit" href="./editor.html">マップエディタを開く ↗</a>
+    <a id="edit" href="./editor.html">立体マップエディタ ↗</a>
     <button id="resume" class="primary" type="submit" autofocus>走行に戻る</button>
   </form>
 </dialog>
@@ -364,6 +364,236 @@ const Tracks=(()=>{
     inspect,visible,parcels,trip,link,clamp,approachStart}
 })();
 
+// Free roads. Directed links, shared three-dimensional junctions and a
+// distance coordinate per link keep vertically stacked decks independent.
+const Routes=(()=>{
+  const {abs,atan2,cos,sin,sqrt,hypot,ceil,min,max,floor,round,PI}=Math;
+  const rad=PI/180,turn=PI*2,clamp=(n,a,b)=>max(a,min(n,b));
+  const angle=a=>atan2(sin(a),cos(a));
+  const vec=(p,d=0,h=0,t=0)=>[p.x+cos(p.a)*d+sin(p.a)*t,p.y+h,p.z-sin(p.a)*d+cos(p.a)*t];
+  const blank=()=>({version:2,start:0,sky:0,nodes:[{x:0,z:0,y:0,a:0}],links:[],props:[]});
+  function parse(data){
+    const fail=()=>{throw Error('立体マップの形式または数値が不正です')};
+    function n(value,a,b){
+      if(!Number.isInteger(value)||value<a||value>b)fail();
+      return value
+    }
+    if(!data||data.version!==2||!Array.isArray(data.nodes)||!Array.isArray(data.links)||
+      !Array.isArray(data.props)||!data.nodes.length||data.nodes.length>100||data.links.length>128||data.props.length>90)fail();
+    const coord=v=>n(v,-5000,5000),node=i=>n(i,0,data.nodes.length-1);
+    const nodes=data.nodes.map(p=>({x:coord(p.x),z:coord(p.z),y:n(p.y,-8,160),a:n(p.a,-180,180)}));
+    const links=data.links.map(e=>{
+      const from=node(e.from),to=node(e.to);
+      if(from===to)fail();
+      if(e.turns!==undefined){
+        if(e.hand!==1&&e.hand!==-1)fail();
+        const a=nodes[from],b=nodes[to];
+        if(a.x!==b.x||a.z!==b.z||a.a!==b.a)fail();
+        return {from,to,radius:n(e.radius,36,220),turns:n(e.turns,1,4),hand:e.hand}
+      }
+      return {from,to,pull:n(e.pull??35,14,80)}
+    });
+    const props=data.props.map(p=>{
+      if(p.type!=='building'&&p.type!=='beacon')fail();
+      return {type:p.type,x:coord(p.x),z:coord(p.z),height:n(p.height,12,170)}
+    });
+    return {version:2,start:node(data.start),sky:n(data.sky,0,3),nodes,links,props}
+  }
+  function ramp(t,b){
+    if(t<b)return t*t/(2*b*(1-b));
+    if(t>1-b)return 1-(1-t)**2/(2*b*(1-b));
+    return (t-b*.5)/(1-b)
+  }
+  // Link endpoints have the same tangent as their junction. The helix control
+  // pair shares X, Z and heading but can span several revolutions in Y.
+  function evaluate(e,A,B,t){
+    const a=A.a*rad,b=B.a*rad;
+    if(e.turns){
+      const r=e.radius*e.hand,h=a+turn*t*e.turns*e.hand;
+      return {x:A.x+r*(cos(a)-cos(h)),z:A.z+r*(sin(h)-sin(a)),
+        y:A.y+(B.y-A.y)*ramp(t,.045/e.turns),a:angle(h)}
+    }
+    const arm=hypot(B.x-A.x,B.z-A.z)*e.pull/100;
+    const f=1-t;
+    const axis=(p,q,r,s)=>p+(q-p)*t*t*(3-2*t)+3*arm*t*f*(f*r-t*s);
+    const speed=(p,q,r,s)=>2*(q-p)*t*f+arm*((1-4*t+3*t*t)*r+(3*t*t-2*t)*s);
+    const x=axis(A.x,B.x,sin(a),sin(b)),z=axis(A.z,B.z,cos(a),cos(b));
+    const dir=atan2(speed(A.x,B.x,sin(a),sin(b)),speed(A.z,B.z,cos(a),cos(b)));
+    const entry=A.out?.length>1?.3:A.afterSpiral?.18:0,exit=B.ins?.length>1?.3:B.beforeSpiral?.18:0;
+    const progress=clamp((t-entry)/(1-entry-exit),0,1);
+    return {x,z,y:A.y+(B.y-A.y)*ramp(progress,.19),a:dir}
+  }
+  function indexAt(edge,s){
+    let l=0,h=edge.pts.length-1;
+    while(h>l+1){const m=(h+l)>>1;if(edge.pts[m].s<=s)l=m;else h=m}
+    return l
+  }
+  function at(e,s){
+    s=clamp(s,0,e.len);
+    const j=indexAt(e,s),a=e.pts[j],b=e.pts[j+1],k=(s-a.s)/max(.000001,b.s-a.s);
+    return {id:e.id,s,j,x:a.x+(b.x-a.x)*k,z:a.z+(b.z-a.z)*k,y:a.y+(b.y-a.y)*k,
+      a:a.a+angle(b.a-a.a)*k,grade:a.grade+(b.grade-a.grade)*k,k:a.k+(b.k-a.k)*k,d:0}
+  }
+  const hash=(x,z)=>floor(x/20)*2048+floor(z/20);
+  function nearby(grid,x,z,n=1){
+    const rows=[],key=hash(x,z);
+    for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++){
+      const found=grid.get(key+i*2048+j);if(found)rows.push(found)
+    }
+    return rows
+  }
+  function compile(input,quick=false){
+    const data=parse(input),edges=[],nodes=data.nodes.map((n,i)=>({...n,i,out:[],ins:[]}));
+    const grid=new Map(),errors=[];
+    let length=0,metres=0,steep=0,radius=Infinity;
+    const issue=(msg,id=-1,point=-1,prop=-1)=>{
+      if(errors.length<12&&!errors.some(e=>e.id===id&&e.msg===msg))errors.push({msg,id,point,prop})
+    };
+    data.links.forEach((e,i)=>{nodes[e.from].out.push(i);nodes[e.to].ins.push(i);if(e.turns){nodes[e.to].afterSpiral=true;nodes[e.from].beforeSpiral=true}});
+    for(const [id,link] of data.links.entries()){
+      const A=nodes[link.from],B=nodes[link.to],chord=hypot(A.x-B.x,A.z-B.z);
+      const scale=link.turns?turn*link.turns*link.radius:chord;
+      metres+=scale;
+      if(metres>36000)throw Error('道路の合計が長すぎます。36 km以内にしてください');
+      if(!link.turns&&chord<24)issue('地点を24 m以上離してください',id);
+      if(link.turns&&abs(A.y-B.y)<10*link.turns)issue('螺旋の高低差は1周10 m以上必要です',id);
+      const pts=[],steps=max(10,ceil(scale/(link.turns?3.6:3.2)));
+      let s=0;
+      for(let j=0;j<=steps;j++){
+        const p=evaluate(link,A,B,j/steps),prev=pts[j-1];
+        if(prev)s+=hypot(p.x-prev.x,p.z-prev.z);
+        pts.push({...p,s,j,id,open:0})
+      }
+      const edge={...link,id,pts,len:s,minRadius:Infinity,grade:0,join:[],exit:[]};
+      for(let j=0;j<pts.length;j++){
+        const p=pts[j],prev=pts[max(0,j-1)],next=pts[min(steps,j+1)],ds=max(.0001,next.s-prev.s);
+        p.k=angle(next.a-prev.a)/ds;
+        p.grade=j===0||j===steps?0:(next.y-prev.y)/ds;
+        edge.grade=max(edge.grade,abs(p.grade));
+        edge.minRadius=min(edge.minRadius,1/abs(p.k));
+      }
+      if(edge.minRadius<21)issue('急カーブです。地点の向きや距離を調整してください',id);
+      if(edge.grade>.20)issue('勾配が20%を超えます。高低差を減らしてください',id);
+      steep=max(steep,edge.grade);radius=min(radius,edge.minRadius);
+      length+=s;edges.push(edge)
+    }
+    // Let the two road surfaces share an open, drivable throat up to the
+    // divider. Store the bounds on the two links for local surface tracking.
+    for(const n of nodes){
+      for(const outgoing of [true,false]){
+        const list=outgoing?n.out:n.ins;
+        if(list.length<2)continue;
+        if(list.length>2){issue('1地点の入口と出口はそれぞれ2本までです',-1,n.i);continue}
+        const [u,v]=list.map(i=>edges[i]);
+        let distance=0,order=0,split=false;
+        const maxS=min(160,.74*min(u.len,v.len));
+        for(let s=1;s<maxS;s++){
+          const a=at(u,outgoing?s:u.len-s),b=at(v,outgoing?s:v.len-s);
+          const lateral=(b.x-a.x)*cos(a.a)-(b.z-a.z)*sin(a.a);
+          if(abs(lateral)>.8&&!order)order=Math.sign(lateral);
+          distance=s;
+          if(abs(a.y-b.y)>.55){issue('分岐と合流は同じ高さでつないでください',v.id);break}
+          if(abs(lateral)>14.3){split=true;break}
+        }
+        if(!split)issue('枝道の間隔を広げてください',v.id);
+        if(order<0)list.reverse();
+        for(let k=0;k<2;k++){
+          const edge=edges[list[k]],side=k===0?1:-1;
+          const record={id:list[1-k],d:distance+2,side};
+          (outgoing?edge.join:edge.exit).push(record);
+          for(const p of edge.pts)if((outgoing?p.s:edge.len-p.s)<distance+1.5)p.open=side
+        }
+      }
+    }
+    // Spatial buckets keep clearance checks local, even for multi-level loops.
+    for(const e of edges)for(const p of e.pts){
+      const key=hash(p.x,p.z);
+      if(!quick)for(const bucket of nearby(grid,p.x,p.z))for(const q of bucket){
+        if(abs(q.y-p.y)>=8.6||(p.x-q.x)**2+(p.z-q.z)**2>=14.4**2)continue;
+        const g=edges[q.id],u=p.s,v=q.s;
+        if(q.id===p.id&&abs(u-v)<32)continue;
+        if(e.from===g.to&&u+g.len-v<34||e.to===g.from&&e.len-u+v<34)continue;
+        if(e.from===g.from&&e.join.some(a=>a.id===g.id&&max(u,v)<a.d+11))continue;
+        if(e.to===g.to&&e.exit.some(a=>a.id===g.id&&max(e.len-u,g.len-v)<a.d+11))continue;
+        issue('車道が重なります。高低差か間隔を広げてください',p.id)
+      }
+      if(!grid.has(key))grid.set(key,[]);
+      grid.get(key).push(p)
+    }
+    for(const [i,p] of data.props.entries()){
+      for(const bucket of nearby(grid,p.x,p.z,2))if(bucket.some(q=>abs(q.x-p.x)<21&&abs(q.z-p.z)<21)){
+        issue('建物を車道から離してください',-1,-1,i);break
+      }
+      if(data.props.slice(0,i).some(q=>abs(q.x-p.x)<25&&abs(q.z-p.z)<25))issue('建物が重なっています',-1,-1,i)
+    }
+    if(!edges.length)issue('道路を1本以上作ってください');
+    else if(!nodes[data.start].out.length)issue('スタート地点から出る道路がありません',-1,data.start);
+    return {data,nodes,edges,grid,length,steep,radius,errors,
+      forks:nodes.filter(n=>n.out.length>1).length,merges:nodes.filter(n=>n.ins.length>1).length}
+  }
+  // Project only onto the current deck and connected neighbours in a small
+  // longitudinal window. Never take a global XY nearest point on a spiral.
+  function locate(net,old,x,z){
+    const e=net.edges[old.id],candidates=[[e.id,old.s]];
+    const start=old.s<14,end=e.len-old.s<14;
+    if(start)for(const id of net.nodes[e.from].ins)candidates.push([id,net.edges[id].len]);
+    if(end)for(const id of net.nodes[e.to].out)candidates.push([id,0]);
+    for(const g of e.join)if(old.s<g.d+3)candidates.push([g.id,old.s]);
+    for(const g of e.exit)if(e.len-old.s<g.d+3)candidates.push([g.id,net.edges[g.id].len-e.len+old.s]);
+    let score=Infinity,best=e,s=old.s;
+    for(const [id,station] of candidates){
+      const edge=net.edges[id],points=edge.pts,lo=indexAt(edge,station-13),hi=indexAt(edge,station+13);
+      for(let i=lo;i<=hi;i++){
+        const p=points[i],q=points[i+1],dx=q.x-p.x,dz=q.z-p.z,ds=q.s-p.s;
+        const t=clamp(((x-p.x)*dx+(z-p.z)*dz)/(ds*ds||1),0,1);
+        const d=(x-p.x-dx*t)**2+(z-p.z-dz*t)**2;
+        if(d<score-1e-9){
+          best=edge;s=p.s+ds*t;score=d
+        }
+      }
+    }
+    const f=at(best,s),dx=x-f.x,dz=z-f.z;
+    f.d=dx*cos(f.a)-dz*sin(f.a);
+    f.along=dx*sin(f.a)+dz*cos(f.a);
+    return f
+  }
+  function pace(net,f){
+    let speed=74;
+    function visit(edge,from,offset){
+      for(let s=from;s<=edge.len&&offset+s-from<=260;s+=6){
+        const k=abs(at(edge,s).k);
+        if(k>.0007)speed=min(speed,sqrt(4.65/k+6.6*max(0,offset+s-from-9)))
+      }
+      const next=offset+edge.len-from;
+      if(next<260)for(const id of net.nodes[edge.to].out)visit(net.edges[id],0,next)
+    }
+    visit(net.edges[f.id],f.s,0);
+    return speed
+  }
+  function encode(data,id=-1){
+    return '#road='+btoa(JSON.stringify(parse(data))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')+'&edge='+id
+  }
+  function decode(hash){
+    if(hash.length>36000)throw Error('リンクが長すぎます');
+    const args=new URLSearchParams(hash.slice(1)),code=args.get('road');
+    const data=parse(JSON.parse(atob(code.replace(/-/g,'+').replace(/_/g,'/'))));
+    return {data,id:Number(args.get('edge')??-1)}
+  }
+  function load(hash,sample){
+    if(hash!=='#spiral'&&!hash.startsWith('#road='))return null;
+    try{
+      const {data,id}=hash==='#spiral'?{data:sample,id:-1}:decode(hash);
+      const net=compile(data);
+      if(net.errors.length)return null;
+      net.first=Number.isInteger(id)&&net.edges[id]?id:net.nodes[data.start].out[0];
+      return net
+    }catch{return null}
+  }
+  return {blank,parse,compile,at,vec,nearby,evaluate,locate,pace,encode,decode,load,rad,angle,clamp}
+})();
+
+const spiralMap={"version":2,"start":0,"sky":0,"nodes":[{"x":0,"z":-142,"y":0,"a":0},{"x":0,"z":0,"y":0,"a":0},{"x":0,"z":300,"y":0,"a":0},{"x":0,"z":852,"y":0,"a":0},{"x":106,"z":222,"y":0,"a":0},{"x":106,"z":222,"y":32,"a":0},{"x":106,"z":548,"y":24,"a":0},{"x":-162,"z":1014,"y":5,"a":-90},{"x":-324,"z":852,"y":7,"a":180},{"x":-324,"z":-142,"y":0,"a":180},{"x":-162,"z":-304,"y":0,"a":90}],"links":[{"from":0,"to":1,"pull":35},{"from":1,"to":2,"pull":35},{"from":2,"to":3,"pull":35},{"from":1,"to":4,"pull":35},{"from":4,"to":5,"radius":68,"turns":2,"hand":1},{"from":5,"to":6,"pull":35},{"from":6,"to":3,"pull":35},{"from":3,"to":7,"pull":39},{"from":7,"to":8,"pull":39},{"from":8,"to":9,"pull":35},{"from":9,"to":10,"pull":39},{"from":10,"to":0,"pull":39}],"props":[{"type":"beacon","x":174,"z":222,"height":98},{"type":"beacon","x":-76,"z":116,"height":75},{"type":"building","x":-181,"z":490,"height":90},{"type":"building","x":-226,"z":547,"height":122}]};
+
 const bayMap={"version":1,"points":[[0,0],[22,3],[80,4],[104,0],[80,-2],[75,1],[72,2],[-8,0],[-65,-2],[-8,1],[72,4],[93,5],[56,6],[36,7],[21,7],[8,6],[-4,5],[-22,3],[-80,1],[-103,-2],[-60,-2],[5,1],[39,3],[43,4],[2,2],[-20,1],[16,3],[68,3],[76,0],[22,-1]],"areas":[0,1,2,3,0],"items":[{"type":"beacon","z":224,"d":-87,"v":64},{"type":"sign","z":75,"d":0,"v":0},{"type":"building","z":146,"d":66,"v":26},{"type":"building","z":288,"d":-98,"v":29},{"type":"sign","z":618,"d":0,"v":1},{"type":"overpass","z":823,"d":0,"v":13},{"type":"building","z":979,"d":-55,"v":96},{"type":"building","z":1038,"d":63,"v":114},{"type":"sign","z":1325,"d":0,"v":2},{"type":"overpass","z":1570,"d":0,"v":18},{"type":"building","z":1682,"d":80,"v":68},{"type":"bridge","z":1945,"d":0,"v":40},{"type":"bridge","z":2160,"d":0,"v":53},{"type":"bridge","z":2375,"d":0,"v":40},{"type":"sign","z":2560,"d":0,"v":3},{"type":"beacon","z":2900,"d":84,"v":76},{"type":"sign","z":3160,"d":0,"v":3},{"type":"sign","z":3492,"d":0,"v":4},{"type":"overpass","z":3660,"d":0,"v":16},{"type":"building","z":3780,"d":-55,"v":65},{"type":"building","z":3820,"d":-62,"v":98},{"type":"overpass","z":3920,"d":0,"v":13},{"type":"overpass","z":4020,"d":0,"v":22},{"type":"building","z":4150,"d":58,"v":54},{"type":"sign","z":4310,"d":0,"v":0}]};
 
 // vehicle.js
@@ -381,17 +611,28 @@ function randomSource(seed){
   return ()=>{x=Math.imul(x,1664525)+1013904223|0;return (x>>>0)/4294967296};
 }
 const HALF=6.96, LANE=3.76, STEP=1/120;
-const journey=Tracks.trip(bayMap,typeof location==='undefined'?'':location.hash);
+const courseHash=typeof location==='undefined'?'':location.hash;
+const network=Routes.load(courseHash,spiralMap);
+const journey=Tracks.trip(bayMap,network?'':courseHash);
 const {road}=journey;
 const districts=Tracks.districts,zoneIndex=Tracks.zone;
 const WHEELBASE=2.72, FRONT=1.24, REAR=WHEELBASE-FRONT;
 const gearRatios=[3.55,2.18,1.52,1.15,.9,.74];
 class Car {
   constructor(){this.distance=0;this.curveAssist=false;this.reset(0)}
-  reset(z){
+  reset(z,fromStart=true){
     Object.assign(this,{x:road.x(z),z,yaw:road.dir(z),u:0,v:0,r:0,steer:0,stick:0,
       brake:0,gas:0,reverse:false,gear:0,rpm:850,shift:0,spin:0,roll:0,pitch:0,
-      impact:0,skid:0,contact:0,pace:74,sampleZ:-1e6,autoBrake:0});
+      impact:0,skid:0,contact:0,pace:74,sampleZ:-1e6,autoBrake:0,terminal:false});
+    if(network){
+      const id=!fromStart&&this.nav?this.nav.id:network.first;
+      const s=!fromStart&&this.nav?this.nav.s:0;
+      this.place(id,s)
+    }
+  }
+  place(id,station){
+    this.nav=Routes.at(network.edges[id],station);
+    this.x=this.nav.x;this.z=this.nav.z;this.yaw=this.nav.a;
   }
   get speed(){return hypot(this.u,this.v)}
   changeGear(){
@@ -418,9 +659,11 @@ class Car {
     const cut=wheelAngle+slipAllowance;
     this.steer=approach(this.steer,cut*demand,(opposing||!target?3.2:1.9)*dt);
     // Optional longitudinal help. It has no connection to the steering rack.
-    const assist=this.curveAssist&&!this.reverse&&speed>20&&cos(this.yaw-road.dir(this.z))>.75;
-    if(assist&&abs(this.z-this.sampleZ)>=1.5){
-      this.pace=road.bendSpeed(this.z);this.sampleZ=this.z;
+    const axis=this.nav?this.nav.a:road.dir(this.z),station=this.nav?this.distance:this.z;
+    const assist=this.curveAssist&&!this.reverse&&speed>(this.nav?8:20)&&cos(this.yaw-axis)>.75;
+    if(assist&&abs(station-this.sampleZ)>=1.5){
+      this.pace=this.nav?Routes.pace(network,this.nav):road.bendSpeed(this.z);
+      this.sampleZ=station;
     }
     const excess=assist?speed-this.pace:-10;
     this.autoBrake=clamp(excess*.17,0,.46);
@@ -441,7 +684,7 @@ class Car {
     const thrust=this.gas*(this.shift?.22:1)*(this.reverse?3.5:6.85*gearRatios[this.gear]/3.55)*
       torque*(1-smooth(this.reverse?10:68,this.reverse?12:72,speed));
     const drag=.14+.00039*speed*speed+.009*speed*(1-this.gas);
-    const slope=sgn*9.81*road.grade(this.z)*cos(this.yaw);
+    const slope=sgn*9.81*(this.nav?this.nav.grade*cos(this.yaw-axis):road.grade(this.z)*cos(this.yaw));
     const hold=this.gas<.01&&speed<.45;
     const accel=thrust-drag-this.brake*9.8-(hold?max(0,slope):slope);
     const next=max(0,speed+accel*dt);
@@ -491,11 +734,24 @@ class Car {
     this.resolveWall(dt);
   }
   resolveWall(dt){
-    const d=road.offset(this.x,this.z), side=Math.sign(d);
-    const dir=road.dir(this.z), a=angle(this.yaw-dir);
+    if(this.nav){
+      const f=this.nav=Routes.locate(network,this.nav,this.x,this.z);
+      const lane=network.edges[f.id];
+      const over=f.s>=lane.len-.0001&&f.along>.001&&!network.nodes[lane.to].out.length;
+      const under=f.s<.0001&&f.along<-.001&&!network.nodes[lane.from].ins.length;
+      if(over||under){
+        this.x=f.x+cos(f.a)*f.d;this.z=f.z-sin(f.a)*f.d;
+        if(this.speed>3)this.bump(this.speed);
+        this.u=this.v=this.r=0;this.terminal=over;
+      }else if(f.s<lane.len-.1)this.terminal=false
+    }
+    const d=this.nav?this.nav.d:road.offset(this.x,this.z),side=Math.sign(d);
+    const dir=this.nav?this.nav.a:road.dir(this.z),a=angle(this.yaw-dir);
     const edge=HALF-.11-.96*abs(cos(a))-2.17*abs(sin(a));
     if(abs(d)<=edge)return;
-    this.x=road.at(this.z,side*edge);
+    if(this.nav){
+      this.x+=(side*edge-d)*cos(dir);this.z-=(side*edge-d)*sin(dir);this.nav.d=side*edge
+    }else this.x=road.at(this.z,side*edge);
     const normal=side*(this.u*sin(a)+this.v*cos(a));
     if(normal>0){
       if(normal>1.3&&!this.contact)this.bump(normal);
@@ -514,6 +770,17 @@ const paintList=['#ff744b','#77afce','#eae5d9','#574f81','#9ea6c0','#e8c25e','#3
 class Traffic {
   constructor(z=0){
     this.cars=[];this.rnd=randomSource(261);
+    if(network){
+      for(const e of network.edges){
+        for(let s=80;s<e.len-30&&this.cars.length<32;s+=240){
+          const id=this.cars.length;
+          const c={lane:id%3-1,id:e.id,s,speed:16+this.rnd()*4,base:17+this.rnd()*4,
+            type:id%4,paint:paintList[id%paintList.length],brake:false,route:id};
+          this.graphPlace(c);this.cars.push(c)
+        }
+      }
+      return
+    }
     for (let i=0;i<3;i++){
       const lane=i-1;
       for(let k=-2;k<7;k++){
@@ -524,7 +791,38 @@ class Traffic {
     }
   }
   place(c){c.x=road.at(c.z,LANE*c.lane);c.yaw=road.dir(c.z)}
+  graphPlace(c){
+    const f=Routes.at(network.edges[c.id],c.s);
+    const xyz=Routes.vec(f,c.lane*LANE);
+    c.x=xyz[0];c.y=f.y+.01;c.z=xyz[2];c.yaw=f.a;c.grade=f.grade
+  }
+  graphDrive(dt,p){
+    for(const c of this.cars){
+      const e=network.edges[c.id],outs=network.nodes[e.to].out;
+      let target=outs.length?c.base:min(c.base,max(0,(e.len-c.s-6)*.55));
+      if(c.id===p.nav.id&&abs(c.lane*LANE-p.nav.d)<2&&p.nav.s>c.s)
+        target=min(target,max(0,(p.nav.s-c.s-6)*.7+max(0,p.u)*.6));
+      for(const other of this.cars)if(other.id===c.id&&other.lane===c.lane&&other.s>c.s)
+        target=min(target,max(0,(other.s-c.s-7)*.64+other.speed*.6));
+      c.brake=target<c.speed-1;
+      c.speed=approach(c.speed,target,dt*(c.brake?8:2.5));c.s+=c.speed*dt;
+      if(c.s>=e.len&&outs.length){c.id=outs[c.route++%outs.length];c.s-=e.len}
+      this.graphPlace(c);
+      if(abs(c.y-p.nav.y)>2.5||hypot(p.x-c.x,p.z-c.z)>5.1)continue;
+      const dx=c.x-p.x,dz=c.z-p.z,along=dx*sin(c.yaw)+dz*cos(c.yaw);
+      if(abs(along)>4.32||abs(dx*cos(c.yaw)-dz*sin(c.yaw))>=1.88)continue;
+      if(along>=0&&p.u>c.speed){
+        if(!p.contact)p.bump(p.u-c.speed);
+        p.u=c.speed*.93;p.v*=.45;
+        c.s=min(network.edges[c.id].len,c.s+4.32-along)
+      }else if(along<0){
+        c.s=max(0,c.s-4.32-along);c.speed=min(c.speed,max(0,p.u));
+        if(p.u<0){p.bump(-p.u);p.u=0}
+      }
+    }
+  }
   update(dt,p){
+    if(network){this.graphDrive(dt,p);return}
     const lateral=road.offset(p.x,p.z), heading=angle(p.yaw-road.dir(p.z));
     const along=p.u*cos(heading)-p.v*sin(heading);
     for(const c of this.cars){
@@ -844,7 +1142,9 @@ void main(){
     vec3 wash=texture(noiseMap,uv*vec2(.0048,.00149)).rgb;
     float streaks=texture(noiseMap,uv*vec2(.035,.00057)).b;
     float sheen=sat(.12+.35*tire+.6*wash.r+.35*wash.b+.18*streaks-.42*asphalt.rough);
-    float edge=6.95-abs(x);
+    // Red / green carry the left / right edge marking masks at junctions.
+    float verge=x<0.?tint.r:tint.g;
+    float edge=mix(7.,6.95-abs(x),verge);
     float joint=abs(mod(z+11.,36.)-18.);
     float tar=abs(abs(x)-1.48+.024*(wash.g-.5));
     float surface=(.49+grain*1.14)*(.78+.29*wash.g+.18*streaks);
@@ -872,12 +1172,12 @@ void main(){
     c+=vec3(.038,.62,.76)*exp(-edge*1.07)*(.033+.235*micro*sheen);
     float dash=band(abs(mod(z+6.,12.)-6.),2.9,min(2.8,.5*za));
     float marker=abs(abs(x)-1.88);
-    float paint=max(dash*band(marker,.092,aa),band(abs(abs(x)-5.76),.10,aa));
+    float paint=max(dash*band(marker,.092,aa),band(abs(abs(x)-5.76),.10,aa)*verge);
     float wear=smoothstep(.11,.41,grain+.19*streaks)*asphalt.ao;
     c=mix(c,vec3(.783,.819,.861)*(.78+.38*grain)+.06*lamp,paint*wear);
     float bumps=band(abs(mod(z+.8,6.)-3.),.097,min(.3,za))*band(abs(abs(x)-5.97),.052,aa);
-    c+=bumps*vec3(.99,.61,.17);
-    c=mix(c,vec3(.90,.54,.21),band(abs(abs(x)-6.64),.063,aa)*wear);
+    c+=bumps*verge*vec3(.99,.61,.17);
+    c=mix(c,vec3(.90,.54,.21),band(abs(abs(x)-6.64),.063,aa)*wear*verge);
     // Expansion joints include their rubber gap and the polished steel lips.
     float plate=band(joint,.103,za*.46);
     vec3 steel=vec3(.215,.232,.27)*(.55+.86*grain);
@@ -1080,7 +1380,17 @@ function makeTextures(){
   fill(a,'#102533',0,1700,1024,310);
   print(a,'B A Y    L I N E',512,1817,'bold 95px Arial','#92ffff');
   print(a,'湾   岸   高   速   道   路',512,1942,'bold 64px '+chars);
-  fill(w,'#040814',0,0,1024,1024);
+  if(network)for(let i=0;i<2;i++)for(let j=0;j<2;j++){
+    const x=1040+j*504,y=1510+i*245;
+    fill(a,i?'#a2421f':'#05675e',x,y,490,190);
+    frame(a,x+6,y+6,478,178,6,'#fffae9',5);
+    print(a,i?'螺旋':['左ルート','右ルート'][j],x+245,y+66,'bold 62px '+chars);
+    print(a,i?'SPIRAL':j?'RIGHT':'LEFT',x+245,y+143,'bold 37px Arial');
+    a.save();a.translate(x+(j?426:64),y+96);a.scale(j?1:-1,1);
+    a.beginPath();a.moveTo(-23,42);a.lineTo(-23,0);a.lineTo(21,-44);a.lineTo(-17,-44);a.moveTo(21,-44);a.lineTo(21,-5);
+    a.lineWidth=13;a.strokeStyle=white;a.stroke();a.restore()
+  }
+  fill(w,'#040814' ,0,0,1024,1024);
   for(let j=0;j<64;j++){
     const lit=rnd()>.19, intensity=.38+rnd()*.61;
     const cool=rnd()>.34;
@@ -1219,8 +1529,8 @@ function asphalt(mesh,fx,start){
     }
   }
 }
-function streetlight(m,fx,z,side){
-  const p=(x,y)=>point(z,x*side,y);
+function streetlight(m,fx,z,side,frame){
+  const p=(x,y)=>frame?Routes.vec(frame,x*side,y):point(z,x*side,y);
   m.beam(p(7.27,.14),p(7.27,5.85),.138,'#414966');
   m.beam(p(7.27,5.82),p(6.29,6.94),.14,'#414966');
   m.beam(p(6.29,6.91),p(4.47,7.15),.165,'#5b6176',0,.22);
@@ -1230,8 +1540,8 @@ function streetlight(m,fx,z,side){
   fx.halo(...p(5.23,6.88),1.67,'#8defff');
   fx.halo(...p(4.71,6.94),.68,'#fff4cd')
 }
-function gantry(m,fx,z,destination){
-  const p=(x,y,off=0)=>point(z+off,x,y);
+function gantry(m,fx,z,destination,frame){
+  const p=(x,y,off=0)=>frame?Routes.vec(frame,x,y,off):point(z+off,x,y);
   for(let s of [-1,1]){
     m.beam(p(7.46*s,-.55),p(7.46*s,6.52),.36,'#555470');
     m.beam(p(7.46*s,4.23),p(5.6*s,6.18),.21,'#56536c');
@@ -1247,6 +1557,11 @@ function gantry(m,fx,z,destination){
       fx.halo(...p(x,bottom-.19,-.55),.62,'#ffdb9e')
     }
   };
+  if(frame){
+    sign(-6.2,-.2,4.75,6.65,[1040,1510+destination[0]*245,490,190]);
+    sign(.2,6.2,4.75,6.65,[1544,1510+destination[1]*245,490,190]);
+    return
+  }
   sign(-5.98,.56,5.35,7.42,[0,292*destination,896,278]);
   sign(1.9,5.63,5.48,6.61,[0,1700,1024,310]);
 }
@@ -1566,28 +1881,35 @@ function cameraPose(state,p,w,h,time,dt,camera){
     if(abs(state.lastZ-p.z)>18||abs(angle(state.look-p.yaw))>1.1)state.look=p.yaw;
     state.look=angle(state.look+angle(p.yaw-state.look)*(1-exp(-dt*9)));
     state.lastZ=p.z;
-    const cy=road.y(p.z),grade=atan(road.grade(p.z)*cos(p.yaw));
+    const cy=p.nav?.y??road.y(p.z),dir=p.nav?.a??0,tilt=p.nav?.grade??road.grade(p.z);
+    const grade=atan(tilt*cos(p.yaw-dir));
+    const ground=(x,z)=>p.nav?cy+tilt*((x-p.x)*sin(dir)+(z-p.z)*cos(dir)):road.y(z);
     let jolt=p.impact*.055*sin(time*69);
     let cam={x:p.x,y:cy,z:p.z,f:1.97,pitch:0,yaw:p.yaw+back};
     if(camera===0){
       const narrow=smooth(.1,1.36,ratio), reach=mix(8.25,6.92,narrow)+min(.72,v*.011);
       const look=state.look+back;
       cam.x=p.x-sin(look)*reach;cam.z=p.z-cos(look)*reach;
-      cam.x=road.at(cam.z,clamp(road.offset(cam.x,cam.z),-6.75,6.75));
-      cam.y=road.y(cam.z)+mix(2.69,2.14,narrow)+min(v,52)*.003+jolt;
+      if(p.nav){
+        const d=(cam.x-p.nav.x)*cos(dir)-(cam.z-p.nav.z)*sin(dir),shift=clamp(d,-6.75,6.75)-d;
+        cam.x+=cos(dir)*shift;cam.z-=sin(dir)*shift;
+      }else cam.x=road.at(cam.z,clamp(road.offset(cam.x,cam.z),-6.75,6.75));
+      cam.y=ground(cam.x,cam.z)+mix(2.69,2.14,narrow)+min(v,52)*.003+jolt;
       cam.yaw=atan2(p.x-cam.x,p.z-cam.z)+angle(p.yaw-state.look)*.39;
       cam.pitch=(reverse?-grade:grade)-mix(.068,.115,narrow)+.14*p.pitch;
       cam.f=mix(1.32,1.97,narrow)-.19*smooth(0,58,v);
     }else{
       const ahead=camera===1?.285:2.14;
       cam.x+=sin(cam.yaw)*ahead;cam.z+=cos(cam.yaw)*ahead;
-      cam.y=road.y(cam.z)+(camera===1?1.175:.565)+jolt;
+      cam.y=ground(cam.x,cam.z)+(camera===1?1.175:.565)+jolt;
       cam.pitch=(reverse?-grade:grade)+(camera===1?-.069:-.037)+p.pitch*.46;
       cam.f=min(1.87,1.03+ratio*.58)
     }
     // Let the driver see the bend opening up. Pan with the measured yaw
     // rate, without changing either the physics or the path of the vehicle.
     if(!reverse)cam.yaw+=clamp(p.r*(camera===0?.095:.17),-.054,.054)*smooth(7,22,v);
+    if(p.nav)cam.surface={dir,grade:tilt,y:ground(cam.x,cam.z),
+      offset:(cam.x-p.nav.x)*cos(dir)-(cam.z-p.nav.z)*sin(dir)};
     return cam
 }
 class World {
@@ -1597,7 +1919,8 @@ class World {
     this.wheel=makeWheel(gpu);
     this.look=0;this.lastZ=-1e4;
   }
-  load(z){
+  load(z,x){
+    if(network)return loadNetwork(this,x,z);
     let index=floor(z/BLOCK);
     for(const [i,c] of this.chunks)if(i<index-5||i>index+6){
       c.dispose();this.chunks.delete(i)
@@ -1605,25 +1928,25 @@ class World {
     for(let i=index-5;i<=index+6;i++)if(!this.chunks.has(i))this.chunks.set(i,buildBlock(this.g,i))
   }
   render(p,traffic,w,h,time,dt,camera){
-    this.load(p.z);
+    this.load(p.z,p.x);
     const g=this.g,cam=cameraPose(this,p,w,h,time,dt,camera);
-    const cy=road.y(p.z),rise=atan(road.grade(p.z)*cos(p.yaw))+p.pitch,reverse=p.reverse;
+    const cy=p.nav?.y??road.y(p.z),rise=atan((p.nav?.grade??road.grade(p.z))*cos(p.yaw-(p.nav?.a??0)))+p.pitch,reverse=p.reverse;
     g.start(cam,p,w,h,time,this.relief);
     const facing=cos(cam.yaw);
     const visible=[];
     for(const [i,chunk] of this.chunks){
       const delta=(i+.5)*BLOCK-cam.z;
-      if(abs(facing)>.79&&delta*facing<-280)continue;
+      if(network?((chunk.z-cam.z)*facing+(chunk.x-cam.x)*sin(cam.yaw)<-155):abs(facing)>.79&&delta*facing<-280)continue;
       visible.push(chunk)
     }
     g.transform();
     for(const chunk of visible)g.draw(chunk.city);
     const vehicles=[];
     if(traffic)for(const car of traffic.cars){
-      if(abs(car.z-cam.z)>566||(car.z-cam.z)*facing<-35)continue;
+      if(network?hypot(car.x-cam.x,car.z-cam.z)>560:abs(car.z-cam.z)>566||(car.z-cam.z)*facing<-35)continue;
       const id=car.paint+car.type;
       if(!this.paint.has(id))this.paint.set(id,makeCar(g,car.paint,car.type));
-      const mesh=this.paint.get(id),pose=[car.x,road.y(car.z)+.01,car.z,car.yaw,atan(road.grade(car.z)*cos(car.yaw)),0,car.brake?1:0,0];
+      const mesh=this.paint.get(id),pose=[car.x,(car.y??road.y(car.z))+.01,car.z,car.yaw,atan(car.grade??road.grade(car.z)*cos(car.yaw)),0,car.brake?1:0,0];
       vehicles.push([pose,mesh.fx]);
       g.transform(...pose);g.draw(mesh.body)
     }
@@ -1634,7 +1957,7 @@ class World {
         const x=(front?.82:.84)*side,z=front?1.28:-1.44;
         const steer=front?atan(tan(p.steer)/(1-x*tan(p.steer)/WHEELBASE)):0;
         const X=p.x+cos(p.yaw)*x+sin(p.yaw)*z, Z=p.z+cos(p.yaw)*z-sin(p.yaw)*x;
-        g.transform(X,road.y(Z)+.343,Z,p.yaw+steer,p.spin);
+        g.transform(X,(p.nav?cy+z*sin(rise):road.y(Z))+.343,Z,p.yaw+steer,p.spin);
         g.draw(this.wheel)
       }
     }
@@ -1702,7 +2025,7 @@ function gauge(c,car){
   label(c,'km',49,72,10,'#dae7ff','bold','right')
 }
 function navigatorDial(c,p,traffic){
-  const a=road.dir(p.z),heading=angle(p.yaw-a);
+  const a=p.nav?.a??road.dir(p.z),heading=angle(p.yaw-a);
   const local=(x,z)=>[.245*((x-p.x)*cos(a)-(z-p.z)*sin(a)),34-.245*((z-p.z)*cos(a)+(x-p.x)*sin(a))];
   circle(c,0,0,82,'#07152abf','#bed5eb5e',1);
   circle(c,0,0,78,null,'#e3eeff23',1);
@@ -1714,6 +2037,15 @@ function navigatorDial(c,p,traffic){
     line(c,x,-220,x,220,'#94b7e319');line(c,-220,y,220,y,'#94b7e319')
   }
   c.restore();
+  if(p.nav){
+    for(const e of network.edges){
+      c.beginPath();
+      for(const q of e.pts)c.lineTo(...local(q.x,q.z));
+      c.lineWidth=7;c.strokeStyle='#091728';c.stroke();
+      c.lineWidth=4;c.strokeStyle=e.turns?'#ffac5d':e.id===p.nav.id?aqua:'#82a7c9';c.stroke()
+    }
+    for(const n of network.nodes)if(n.out.length>1)circle(c,...local(n.x,n.z),4,white,ink);
+  }else{
   c.beginPath();
   for(let i=-210;i<=540;i+=5){
     const z=p.z+i;
@@ -1721,6 +2053,7 @@ function navigatorDial(c,p,traffic){
   }
   for(const [width,col] of [[15,'#101d36'],[11,'#67849f'],[8,'#324a63'],[3,aqua]]){
     c.lineWidth=width;c.strokeStyle=col;c.stroke();
+  }
   }
   if(traffic)for(const car of traffic.cars){
     let [x,y]=local(car.x,car.z);
@@ -1735,7 +2068,7 @@ function navigatorDial(c,p,traffic){
     line(c,76*cos(t),76*sin(t),79*cos(t),79*sin(t),i%5===0?white:'#b9d4f154',i%5===0?2:1)
   }
   rect(c,-25,-73,50,18,8,'#0b182adc');
-  label(c,'400 m',0,-63,11,'#ddedff');
+  label(c,p.nav?Math.round(p.nav.y)+' m':'400 m',0,-63,11,'#ddedff');
 }
 function cockpit(c,w,h,p){
   const q=min(w/860,h/600);
@@ -2020,8 +2353,9 @@ class SoftwareRoad{
     this.buffer=makeCanvas(1,1);
   }
   draw(c,cam,w,h,f,horizon,relief){
-    const sn=sin(cam.yaw),cs=cos(cam.yaw),grade=road.grade(cam.z),eye=cam.y-road.y(cam.z);
-    const start=max(0,floor(horizon+f*(eye/58-grade*cs)));
+    const sn=sin(cam.yaw),cs=cos(cam.yaw),grade=cam.surface?.grade??road.grade(cam.z),eye=cam.y-(cam.surface?.y??road.y(cam.z));
+    const dir=cam.surface?.dir??0,dx=sin(dir),dz=cos(dir);
+    const start=max(0,floor(horizon+f*(eye/58-grade*(sn*dx+cs*dz))));
     if(start>=h)return;
     const width=min(700,Math.ceil(w*.84)),height=min(310,Math.ceil((h-start)*width/w));
     const buffer=this.buffer;
@@ -2033,14 +2367,14 @@ class SoftwareRoad{
     const tx=.965925826,tz=.258819045,size=this.map.width/3.2;
     const u0=(cam.x*tx-cam.z*tz)*size,v0=(cam.x*tz+cam.z*tx)*size;
     const sunX=angle(.319-cam.yaw),sunFacing=max(0,cos(sunX));
-    const a=cam.yaw-road.dir(cam.z),roadX=road.offset(cam.x,cam.z),rightX=cos(a),aheadX=sin(a);
+    const a=cam.yaw-(cam.surface?.dir??road.dir(cam.z)),roadX=cam.surface?.offset??road.offset(cam.x,cam.z),rightX=cos(a),aheadX=sin(a);
     const sx=w/(width*f),sy=(h-start)/(height*f);
     let offset=0;
     for(let row=0;row<height;row++){
       const down=(start-horizon)/f+(row+.5)*sy;
       for(let col=0;col<width;col++,offset+=4){
         const right=(col+.5-width*.5)*sx,rx=sn+cs*right,rz=cs-sn*right;
-        const slope=down+grade*rz;
+        const slope=down+grade*(rx*dx+rz*dz);
         if(slope<eye/57){data[offset+3]=0;continue}
         const depth=eye/slope,close=clamp((18-depth)*.09,0,1);
         const du=(rx*tx-rz*tz)*size,dv=(rx*tz+rz*tx)*size;
@@ -2103,6 +2437,7 @@ class CanvasWorld{
     }
   }
   render(p,traffic,w,h,time,dt,camera){
+    if(p.nav)return drawNetworkCanvas(this,p,traffic,w,h,time,dt,camera);
     const c=this.c,cam=cameraPose(this,p,w,h,time,dt,camera);
     const sn=sin(cam.yaw),cs=cos(cam.yaw),f=cam.f*.5*h,half=w*.5;
     const horizon=citySky(c,cam,w,h,f,this.art);
@@ -2134,26 +2469,7 @@ class CanvasWorld{
       const [x,y,q,d]=project(X,-2,item.z);
       if(d<7||d>690||x<-q*12||x>w+q*12)continue;
       structures.push({d,show:()=>{
-        c.save();c.translate(x,y);c.scale(q,q);
-        c.globalAlpha=clamp(1-(d-68)/660,.05,1);
-        c.fillStyle='#33344d';c.fillRect(-11,0,22,20);
-        c.fillStyle='#ff9975';c.fillRect(-11.7,0,23.4,.65);
-        c.scale(1,item.v/62);
-        const bands=[[9,0],[4,21],[2.7,37],[1.2,49]];
-        for(let side of [-1,1]){
-          for(let j=0;j<3;j++){
-            const [r,h]=bands[j],[R,H]=bands[j+1];
-            line(c,side*r,-h,side*R,-H,'#b8485e',1.08);
-            line(c,side*r,-h,-side*R,-H,'#f8967c',.38);
-            line(c,side*r*.51,-h,side*R*.51,-H,'#fa976b',.48)
-          }
-        }
-        line(c,0,-47,0,-62,'#f2b995',.66);
-        for(const [r,h,col] of [[5,25,'#f69571'],[6,36,'#ff9663'],[6,38,'#291e44'],[6.4,39,'#66f3ee'],[4.5,41,'#402843']]){
-          c.fillStyle=col;c.fillRect(-r,-h,r*2,1.6)
-        }
-        bloom(c,0,-62,2.6,2.6,'#ff2b41');circle(c,0,-62,.44,'#ff6661');
-        c.restore()
+        paintBeacon(c,x,y,q,d,item)
       }})
     }
     structures.sort((a,b)=>b.d-a.d).forEach(t=>t.show());
@@ -2314,6 +2630,272 @@ class CanvasWorld{
     }
   }
 }
+function paintBeacon(c,x,y,q,d,item){
+        c.save();c.translate(x,y);c.scale(q,q);
+        c.globalAlpha=clamp(1-(d-68)/660,.05,1);
+        c.fillStyle='#33344d';c.fillRect(-11,0,22,20);
+        c.fillStyle='#ff9975';c.fillRect(-11.7,0,23.4,.65);
+        c.scale(1,item.v/62);
+        const bands=[[9,0],[4,21],[2.7,37],[1.2,49]];
+        for(let side of [-1,1]){
+          for(let j=0;j<3;j++){
+            const [r,h]=bands[j],[R,H]=bands[j+1];
+            line(c,side*r,-h,side*R,-H,'#b8485e',1.08);
+            line(c,side*r,-h,-side*R,-H,'#f8967c',.38);
+            line(c,side*r*.51,-h,side*R*.51,-H,'#fa976b',.48)
+          }
+        }
+        line(c,0,-47,0,-62,'#f2b995',.66);
+        for(const [r,h,col] of [[5,25,'#f69571'],[6,36,'#ff9663'],[6,38,'#291e44'],[6.4,39,'#66f3ee'],[4.5,41,'#402843']]){
+          c.fillStyle=col;c.fillRect(-r,-h,r*2,1.6)
+        }
+        bloom(c,0,-62,2.6,2.6,'#ff2b41');circle(c,0,-62,.44,'#ff6661');
+        c.restore()
+}
+
+// network-view.js
+// Share scenery, fork signs and support placement between both renderers.
+function forkTypes(n){
+  return n.out.map(id=>{
+    const e=network.edges[id],next=network.nodes[e.to].out;
+    return Number(!!(e.turns||next.length===1&&network.edges[next[0]].turns))
+  })
+}
+function levelInfo(p){
+  const f=p.nav,e=network.edges[f.id],n=network.nodes[e.to];
+  const left=Math.round(e.len-f.s);
+  if(p.terminal)return '終点 ・ 停車後に後退';
+  if(e.turns)return (e.hand===1?'右':'左')+'回り '+min(e.turns,1+floor(e.turns*f.s/e.len))+'/'+e.turns+'周 ・ '+Math.round(f.y)+' m';
+  if(n.out.length===2&&left<=200){
+    const [a,b]=forkTypes(n);
+    return '分岐 '+left+' m'+(a===b?'':a?' ・ 左が螺旋':' ・ 右が螺旋')
+  }
+  if(n.out.length===0&&left<150)return '終点まで '+left+' m';
+  if(n.ins.length>1&&left<170)return '合流まで '+left+' m';
+  if(n.out.length===1&&network.edges[n.out[0]].turns)return '螺旋まで '+left+' m';
+  return '区間 '+(f.id+1)+' ・ 高さ '+Math.round(f.y)+' m'
+}
+function routeTiles(){
+  if(network.tiles)return network.tiles;
+  const tiles=network.tiles=new Map(),size=180;
+  function add(x,z,name,obj){
+    const X=floor(x/size),Z=floor(z/size),key=X*1024+Z;
+    if(!tiles.has(key))tiles.set(key,{x:(X+.5)*size,z:(Z+.5)*size,roads:[],lots:[],signs:[],supports:[]});
+    tiles.get(key)[name].push(obj)
+  }
+  const zones=new Set(),r=randomSource(7834);
+  for(const e of network.edges){
+    for(const p of e.pts){
+      if(p.j===e.pts.length-1)continue;
+      add(p.x,p.z,'roads',p);
+      if(!(p.j%10)){
+        const u=floor(p.x/61),v=floor(p.z/61);
+        for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++)zones.add((u+i)*1024+v+j)
+      }
+    }
+    // An elevated road may cross itself. Only put columns where the
+    // footprint clears every lower carriageway.
+    for(let s=21;s<e.len;s+=49){
+      const p=Routes.at(e,s);
+      const d=e.turns?-10.1*e.hand:0;
+      const [x,,z]=Routes.vec(p,d);
+      const lower=Routes.nearby(network.grid,x,z).some(row=>row.some(q=>q.y<p.y-3&&hypot(q.x-x,q.z-z)<9.6));
+      if(!lower)add(x,z,'supports',{x,y:p.y,z,p,d});
+    }
+    const n=network.nodes[e.to];
+    if(n.out.length===2){
+      const a=Routes.at(e,max(5,e.len-26));
+      if(!e.pts[a.j].open)add(a.x,a.z,'signs',{a,types:forkTypes(n)})
+    }
+  }
+  for(const item of network.data.props)add(item.x,item.z,'lots',{...item,w:20,id:12,custom:true});
+  for(const key of zones){
+    const x=(Math.round(key/1024)+.29+r()*.42)*61,z=(key-Math.round(key/1024)*1024+.29+r()*.42)*61;
+    if(r()>[.54,.87,.25,0][network.data.sky])continue;
+    if(Routes.nearby(network.grid,x,z,2).some(row=>row.some(q=>hypot(x-q.x,z-q.z)<36)))continue;
+    if(network.data.props.some(q=>hypot(x-q.x,z-q.z)<43))continue;
+    add(x,z,'lots',{x,z,w:16+r()*16,height:9+108*r()**2,id:floor(r()*10000),style:floor(r()*5)})
+  }
+  return tiles
+}
+function loadNetwork(world,x,z){
+  for(const [id,t] of routeTiles()){
+    const distance=hypot(t.x-x,t.z-z);
+    if(distance>810&&world.chunks.has(id)){world.chunks.get(id).dispose();world.chunks.delete(id)}
+    if(distance>730||world.chunks.has(id))continue;
+    const m=new Mesh(),fx=new Mesh();
+    for(const p of t.roads)roadSlice(m,fx,p);
+    for(const b of t.lots){
+      if(b.type==='beacon')beacon(m,fx,b.z,b.x,b.height);
+      else tower(m,fx,randomSource(b.id),b.x,b.z,b.w,b.w,b.height,b.style??4,b.custom||b.id%4===0)
+    }
+    for(const s of t.signs)gantry(m,fx,0,s.types,s.a);
+    for(const a of t.supports){
+      m.box(a.x,(a.y-24)/2,a.z,2.7,a.y+22,2.7,'#36374e');
+      if(a.d)m.beam(Routes.vec(a.p,a.d,-1.53),Routes.vec(a.p,0,-1.53),1.36,'#4b5267');
+    }
+    const X=t.x,Z=t.z;
+    m.quad([X-90,-21,Z-90],[X+90,-21,Z-90],[X+90,-21,Z+90],[X-90,-21,Z+90],'#2e325d',11);
+    const city=world.g.upload(m),lights=world.g.upload(fx);
+    world.chunks.set(id,{x:X,z:Z,city,lights,dispose(){city.dispose();lights.dispose()}})
+  }
+}
+function roadSlice(m,fx,p){
+  const e=network.edges[p.id],q=e.pts[p.j+1],v=Routes.vec,open=p.open||q.open;
+  const strip=(d,y,D,Y,col,mat=0)=>
+    m.quad(v(p,d,y),v(p,D,Y),v(q,D,Y),v(q,d,y),col,mat,mat===10?y:d,q.s,mat===10?Y-y:D-d,p.s-q.s);
+  const lift=open===-1?.014:0;
+  strip(-HALF,lift,HALF,lift,open===1?'#ff00ff':open===-1?'#00ffff':white,1);
+  strip(-7.21,-1.2,7.21,-1.2,'#252c45');
+  const crosses=(n,start=0)=>floor((p.s-start)/n)<floor((q.s-start)/n);
+  for(let side of [-1,1]){
+    if(open===side)continue;
+    const s=(x,y,w,h,c,k)=>strip(x*side,y,w*side,h,c,k);
+    s(6.87,-.065,7.03,.84,'#454c64',10);
+    s(7.03,.84,7.31,.84,'#b49fac');
+    s(7.31,.84,7.21,-1.2,'#373c55');
+    s(7.33,.63,7.33,.74,e.turns?'#ffac5d':'#5deefc');
+    s(6.949,.46,6.952,.535,e.turns?'#ffb85c':'#4ef0e0');
+    s(7.04,.97,7.04,1.09,'#585473');
+    s(7.04,1.09,7.25,1.09,'#f4beb2');
+    m.box(...v(p,7.11*side,.92),.14,.3,.13,'#5c5972');
+    if(crosses(12)){
+      fx.halo(...v(p,6.88*side,.67),.66,'#ff8b38');
+      m.box(...v(p,6.95*side,.67),.12,.14,.12,'#ffb570');
+      if(abs(p.k)>.005&&Math.sign(p.k)!==side){
+        const pt=(y,t)=>v(p,6.85*side,y,t*side);
+        m.image(pt(1.08,.87),pt(1.08,-.87),pt(1.81,-.87),pt(1.81,.87),[601,1491,398,171])
+      }
+    }
+    if(crosses(36,8)&&e.len-p.s>8)streetlight(m,fx,0,side,p)
+  }
+  if(q.j===e.pts.length-1&&!network.nodes[e.to].out.length){
+    for(let i=-7;i<7;i++)m.beam(v(q,i,.42),v(q,i+1,.42),.84,i%2?'#fff8dd':'#e46537')
+  }
+}
+
+// Software renderer. Sort individual deck spans with the surrounding city
+// so that bridges can pass both in front of and above the camera.
+function drawNetworkCanvas(world,p,traffic,w,h,time,dt,camera){
+  const c=world.c,cam=cameraPose(world,p,w,h,time,dt,camera);
+  const sn=sin(cam.yaw),cs=cos(cam.yaw),f=cam.f*.5*h,horizon=citySky(c,cam,w,h,f,world.art);
+  const objects=[],v=Routes.vec;
+  function project(x,y,z){
+    const dx=x-cam.x,dz=z-cam.z,d=dx*sn+dz*cs,q=f/max(.32,d);
+    return [w*.5+(dx*cs-dz*sn)*q,horizon+(cam.y-y)*q,q,d]
+  }
+  function add(d,show){if(d>.1&&d<690)objects.push({d,show})}
+  const surface=world.surface??=makeCanvas(w,h);
+  if(surface.canvas.width!==w||surface.canvas.height!==h){surface.canvas.width=w;surface.canvas.height=h}
+  surface.clearRect(0,0,w,h);
+  world.asphalt.draw(surface,cam,w,h,f,horizon,world.relief!==false);
+  const texture=c.createPattern(surface.canvas,'no-repeat');
+  const asphalt=ramp(c,0,horizon-17,0,h,['#675d78','#353d54','#20283e','#161d31']);
+  function deck(a,b,depth){
+    const open=a.open||b.open;
+    const pt=(u,k=0)=>project(...v(a,u,k)),qt=(u,k=0)=>project(...v(b,u,k));
+    function strip(u,k,U,K,col,seal=false){
+      const l=pt(u,k),r=pt(U,K),R=qt(U,K),L=qt(u,k);
+      c.beginPath();c.moveTo(l[0],l[1]);c.lineTo(r[0],r[1]);c.lineTo(R[0],R[1]);c.lineTo(L[0],L[1]);c.closePath();
+      c.fillStyle=col;c.fill();if(seal){c.strokeStyle=col;c.lineWidth=1;c.stroke()}
+    }
+    const below=cam.y<a.y-a.grade*((a.x-cam.x)*sin(a.a)+(a.z-cam.z)*cos(a.a))-.5;
+    if(!below)strip(-7.2,0,7.2,0,asphalt,true);
+    if(!below&&depth<60&&abs(p.nav.y-a.y)<3+depth*.19){
+      c.fillStyle=texture;c.fill()
+    }
+    for(let side of [-1,1]){
+      const s=(l,y,r,Y,color,seal)=>strip(l*side,y,r*side,Y,color,seal);
+      if(!below&&depth<192&&mod(a.s+3,12)<6)s(1.8,0,1.96,0,'#d4d8e1');
+      if(side===open)continue;
+      if(!below&&depth<195){
+        s(5.67,0,5.85,0,'#e7e5d9');
+        s(6.57,0,6.7,0,'#f3a248')
+      }
+      s(7.13,below?-1.22:0,7.13,1.04,below?'#343959':'#434962',true);
+      s(7.07,.52,7.07,.61,network.edges[a.id].turns?'#ffc16b':'#62e6e9');
+      s(7.05,1.04,7.27,1.08,'#c7b3b6');
+      if(depth<168&&floor((a.s-8)/36)<floor((b.s-8)/36)){
+        const [x,y,q,d]=pt(7.22*side),[u,k]=pt(4.6*side,7);
+        if(d>2){
+          line(c,x,y,x,y-q*5.9,'#46506c',q*.15);
+          line(c,x,y-5.9*q,u,k,'#506086',q*.14);
+          line(c,x,y-2*q,x,y-4.8*q,'#7dfaff',q*.038);
+          line(c,(x+u)*.5,k+.4*q,u,k,'#defcfc',q*.142);
+          bloom(c,u,k,q*.87,q*.41,'#8defff')
+        }
+      }
+      if(depth<105&&abs(a.k)>.005&&Math.sign(a.k)!==side&&a.j%4===0){
+        const [x,y,q,d]=pt(6.95*side,1.47);
+        if(d>1){
+          c.fillStyle='#132038';c.fillRect(x-.53*q,y-.33*q,1.06*q,q*.66);
+          for(const k of [-.21,.13]){
+            const l=x+q*k;
+            line(c,l,y-.23*q,l-side*q*.18,y,'#ffae44',q*.11);
+            line(c,l,y+.23*q,l-side*q*.18,y,'#ffae44',q*.11)
+          }
+        }
+      }
+    }
+    if(below)strip(-7.12,-1.2,7.12,-1.2,'#262a42',true);
+    const e=network.edges[a.id];
+    if(b.j===e.pts.length-1&&!network.nodes[e.to].out.length)
+      for(let i=-7;i<7;i++)polygon(c,[qt(i),qt(i+1),qt(i+1,.87),qt(i,.87)].map(t=>t.slice(0,2)),i%2?'#fff8dd':'#e46537')
+  }
+  for(const t of routeTiles().values()){
+    if(hypot(cam.x-t.x,cam.z-t.z)>800)continue;
+    for(const a of t.roads){
+      const b=network.edges[a.id].pts[a.j+1],dx=(a.x+b.x)/2-cam.x,dz=(a.z+b.z)/2-cam.z;
+      const d=sn*dx+cs*dz,extent=abs(dx*cs-dz*sn);
+      if(d< -5||d>460||extent>12+d*w*.5/f)continue;
+      if(d<2&&max(project(a.x,a.y,a.z)[3],project(b.x,b.y,b.z)[3])+7.24*abs(sin(cam.yaw-a.a))<.25)continue;
+      add(max(.2,d),()=>deck(a,b,d))
+    }
+    for(const a of t.supports){
+      const [x,y,q,d]=project(a.x,a.y-1.1,a.z);
+      if(d>3&&abs(x-w/2)<w/2+12*q)add(d+2,()=>{
+        c.fillStyle='#37385a';c.fillRect(x-q*1.3,y,q*2.6,(a.y+20)*q);
+        if(a.d){const [u,k]=project(...v(a.p,0,-1.53));line(c,x,y,u,k,'#44455b',1.36*q)}
+      })
+    }
+    for(const a of t.lots){
+      const [x,y,q,d]=project(a.x,-2,a.z),b=a.w*q;
+      if(d<6||x<-b*.56||x>w+b*.56)continue;
+      if(a.type==='beacon'){add(d,()=>paintBeacon(c,x,y,q,d,{v:a.height}));continue}
+      const image=world.towers[a.id%world.towers.length][d<115?0:d<234?1:d<392?2:3];
+      add(d,()=>c.drawImage(image,x-b*.52,y-(a.height+2)*q,b*1.04,(a.height+25)*q))
+    }
+    for(const {a,types} of t.signs){
+      const [x,y,q,d]=project(a.x,a.y,a.z);
+      if(d<2||abs(x-w/2)>w/2+q*9)continue;
+      add(d-2,()=>{
+        c.save();c.translate(x,y);c.scale(q*.01,q*.01);
+        line(c,-725,-590,725,-590,'#545876',34);
+        for(const j of [0,1]){
+          const k=j?318:-318;
+          line(c,2.27*k,0,2.27*k,-600,'#5e6580',28);
+          rect(c,k-296,-676,592,185,8,types[j]?'#a2421f':'#05675e','#dcfff6',7);
+          label(c,types[j]?'螺旋':j?'右ルート':'左ルート',k,-608,64);
+          label(c,types[j]?'SPIRAL':j?'RIGHT':'LEFT',k,-536,39);
+          label(c,j?'↗':'↖',k*1.69,-593,86)
+        }
+        c.restore()
+      })
+    }
+  }
+  if(traffic)for(const t of traffic.cars){
+    const [x,y,q,d]=project(t.x,t.y,t.z);
+    if(d>1&&d<350)add(d-1.4,()=>paintTraffic(c,t,x,y,q,cos(cam.yaw-t.yaw)<0))
+  }
+  objects.sort((a,b)=>b.d-a.d);
+  for(const o of objects){c.globalAlpha=clamp(1-(o.d-95)/600,.14,1);o.show()}
+  c.globalAlpha=1;
+  if(camera===0){
+    const [x,y,q]=project(p.x,p.nav.y,p.z);
+    const size=min(.81*w/433,.36*h/200,q/140);
+    paintHero(c,p,x,y+size*77,size,time)
+  }
+}
 
 // sound.js
 // Synthesized four-stroke engine, tyre noise and road rumble. No audio files.
@@ -2371,14 +2953,20 @@ const hudCanvas=el('hud'),hud=hudCanvas.getContext('2d');
 const menu=el('menu'),engine=new Engine(),car=new Car();
 car.reset(journey.start);
 let traffic=new Traffic(car.z),world;
-if(journey.custom){
-  el('edit').href='./editor.html'+Tracks.link(journey.data,journey.start);
+if(network){
+  el('edit').href='./editor.html'+(courseHash==='#spiral'?'#spiral':Routes.encode(network.data,network.first));
+  el('edit').textContent='立体マップを編集 ↗';
+  el('code').textContent='3D';
+  el('mapTitle').textContent=courseHash==='#spiral'?'環状線':'試走中';
+}else if(journey.custom){
+  el('edit').href='./b7.html'+Tracks.link(journey.data,journey.start);
   el('mapTitle').textContent='試走中';
   el('edit').textContent='編集に戻る ↗';
 }
-if(journey.invalid)notify('マップを読み込めません。通常コースで開始します');
+
 let w=0,h=0,ratio=1,timer=0,remain=0,last=0,paused=false,camera=0,mobile=false,started=false;
 let toastTimer=0,frameTime=16.7,quality=1,lastQualityChange=-5,lastDraw=0;
+if(journey.invalid||!network&&(courseHash.startsWith('#road=')||courseHash==='#spiral'))notify('マップを読み込めません。通常コースで開始します');
 const held=new Set(),pointers=new Map(),buttons=Array.from(document.querySelectorAll('[data-drive]'));
 const driveKeys={ArrowUp:'gas',KeyW:'gas',ArrowDown:'brake',KeyS:'brake',Space:'brake',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
 const down=key=>[...held].some(code=>driveKeys[code]===key)||[...pointers.values()].includes(key);
@@ -2433,7 +3021,7 @@ function shiftDirection(){
   el('gear').textContent=car.reverse?'R ⇄ D':'D ⇄ R';
 }
 function reset(fromStart=false){
-  release();car.reset(fromStart?journey.start:car.z);
+  release();car.reset(fromStart?journey.start:car.z,fromStart);
   if(traffic)traffic=new Traffic(car.z);
   if(fromStart){car.distance=0;timer=0;started=false}
   world.look=car.yaw;remain=0;
@@ -2461,7 +3049,7 @@ function curveSwitch(){
   switchOption('curve',car.curveAssist,true);
   if(!paused)notify('カーブ減速 '+(car.curveAssist?'ON':'OFF'));
 }
-car.curveAssist=preference('curve',false);
+car.curveAssist=preference('curve',!!network);
 let reliefOn=preference('relief',true);
 switchOption('curve',car.curveAssist,false);switchOption('relief',reliefOn,false);
 el('curve').onclick=curveSwitch;
@@ -2530,7 +3118,7 @@ function draw(dt){
   world.relief=reliefOn;
   world.render(car,traffic,worldCanvas.width,worldCanvas.height,timer,dt,camera);
   drawHud(hud,w,h,{car,traffic,camera,time:timer,mobile,started,paused});
-  const place=districts[zoneIndex(car.z)][2];
+  const place=network?levelInfo(car):districts[zoneIndex(car.z)][2];
   if(el('district').textContent!==place)el('district').textContent=place;
   el('gear').hidden=car.speed>.05;
   el('start').hidden=started||abs(car.steer)>.0001;

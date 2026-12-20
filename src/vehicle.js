@@ -12,17 +12,28 @@ function randomSource(seed){
   return ()=>{x=Math.imul(x,1664525)+1013904223|0;return (x>>>0)/4294967296};
 }
 const HALF=6.96, LANE=3.76, STEP=1/120;
-const journey=Tracks.trip(bayMap,typeof location==='undefined'?'':location.hash);
+const courseHash=typeof location==='undefined'?'':location.hash;
+const network=Routes.load(courseHash,spiralMap);
+const journey=Tracks.trip(bayMap,network?'':courseHash);
 const {road}=journey;
 const districts=Tracks.districts,zoneIndex=Tracks.zone;
 const WHEELBASE=2.72, FRONT=1.24, REAR=WHEELBASE-FRONT;
 const gearRatios=[3.55,2.18,1.52,1.15,.9,.74];
 class Car {
   constructor(){this.distance=0;this.curveAssist=false;this.reset(0)}
-  reset(z){
+  reset(z,fromStart=true){
     Object.assign(this,{x:road.x(z),z,yaw:road.dir(z),u:0,v:0,r:0,steer:0,stick:0,
       brake:0,gas:0,reverse:false,gear:0,rpm:850,shift:0,spin:0,roll:0,pitch:0,
-      impact:0,skid:0,contact:0,pace:74,sampleZ:-1e6,autoBrake:0});
+      impact:0,skid:0,contact:0,pace:74,sampleZ:-1e6,autoBrake:0,terminal:false});
+    if(network){
+      const id=!fromStart&&this.nav?this.nav.id:network.first;
+      const s=!fromStart&&this.nav?this.nav.s:0;
+      this.place(id,s)
+    }
+  }
+  place(id,station){
+    this.nav=Routes.at(network.edges[id],station);
+    this.x=this.nav.x;this.z=this.nav.z;this.yaw=this.nav.a;
   }
   get speed(){return hypot(this.u,this.v)}
   changeGear(){
@@ -49,9 +60,11 @@ class Car {
     const cut=wheelAngle+slipAllowance;
     this.steer=approach(this.steer,cut*demand,(opposing||!target?3.2:1.9)*dt);
     // Optional longitudinal help. It has no connection to the steering rack.
-    const assist=this.curveAssist&&!this.reverse&&speed>20&&cos(this.yaw-road.dir(this.z))>.75;
-    if(assist&&abs(this.z-this.sampleZ)>=1.5){
-      this.pace=road.bendSpeed(this.z);this.sampleZ=this.z;
+    const axis=this.nav?this.nav.a:road.dir(this.z),station=this.nav?this.distance:this.z;
+    const assist=this.curveAssist&&!this.reverse&&speed>(this.nav?8:20)&&cos(this.yaw-axis)>.75;
+    if(assist&&abs(station-this.sampleZ)>=1.5){
+      this.pace=this.nav?Routes.pace(network,this.nav):road.bendSpeed(this.z);
+      this.sampleZ=station;
     }
     const excess=assist?speed-this.pace:-10;
     this.autoBrake=clamp(excess*.17,0,.46);
@@ -72,7 +85,7 @@ class Car {
     const thrust=this.gas*(this.shift?.22:1)*(this.reverse?3.5:6.85*gearRatios[this.gear]/3.55)*
       torque*(1-smooth(this.reverse?10:68,this.reverse?12:72,speed));
     const drag=.14+.00039*speed*speed+.009*speed*(1-this.gas);
-    const slope=sgn*9.81*road.grade(this.z)*cos(this.yaw);
+    const slope=sgn*9.81*(this.nav?this.nav.grade*cos(this.yaw-axis):road.grade(this.z)*cos(this.yaw));
     const hold=this.gas<.01&&speed<.45;
     const accel=thrust-drag-this.brake*9.8-(hold?max(0,slope):slope);
     const next=max(0,speed+accel*dt);
@@ -122,11 +135,24 @@ class Car {
     this.resolveWall(dt);
   }
   resolveWall(dt){
-    const d=road.offset(this.x,this.z), side=Math.sign(d);
-    const dir=road.dir(this.z), a=angle(this.yaw-dir);
+    if(this.nav){
+      const f=this.nav=Routes.locate(network,this.nav,this.x,this.z);
+      const lane=network.edges[f.id];
+      const over=f.s>=lane.len-.0001&&f.along>.001&&!network.nodes[lane.to].out.length;
+      const under=f.s<.0001&&f.along<-.001&&!network.nodes[lane.from].ins.length;
+      if(over||under){
+        this.x=f.x+cos(f.a)*f.d;this.z=f.z-sin(f.a)*f.d;
+        if(this.speed>3)this.bump(this.speed);
+        this.u=this.v=this.r=0;this.terminal=over;
+      }else if(f.s<lane.len-.1)this.terminal=false
+    }
+    const d=this.nav?this.nav.d:road.offset(this.x,this.z),side=Math.sign(d);
+    const dir=this.nav?this.nav.a:road.dir(this.z),a=angle(this.yaw-dir);
     const edge=HALF-.11-.96*abs(cos(a))-2.17*abs(sin(a));
     if(abs(d)<=edge)return;
-    this.x=road.at(this.z,side*edge);
+    if(this.nav){
+      this.x+=(side*edge-d)*cos(dir);this.z-=(side*edge-d)*sin(dir);this.nav.d=side*edge
+    }else this.x=road.at(this.z,side*edge);
     const normal=side*(this.u*sin(a)+this.v*cos(a));
     if(normal>0){
       if(normal>1.3&&!this.contact)this.bump(normal);
@@ -145,6 +171,17 @@ const paintList=['#ff744b','#77afce','#eae5d9','#574f81','#9ea6c0','#e8c25e','#3
 class Traffic {
   constructor(z=0){
     this.cars=[];this.rnd=randomSource(261);
+    if(network){
+      for(const e of network.edges){
+        for(let s=80;s<e.len-30&&this.cars.length<32;s+=240){
+          const id=this.cars.length;
+          const c={lane:id%3-1,id:e.id,s,speed:16+this.rnd()*4,base:17+this.rnd()*4,
+            type:id%4,paint:paintList[id%paintList.length],brake:false,route:id};
+          this.graphPlace(c);this.cars.push(c)
+        }
+      }
+      return
+    }
     for (let i=0;i<3;i++){
       const lane=i-1;
       for(let k=-2;k<7;k++){
@@ -155,7 +192,38 @@ class Traffic {
     }
   }
   place(c){c.x=road.at(c.z,LANE*c.lane);c.yaw=road.dir(c.z)}
+  graphPlace(c){
+    const f=Routes.at(network.edges[c.id],c.s);
+    const xyz=Routes.vec(f,c.lane*LANE);
+    c.x=xyz[0];c.y=f.y+.01;c.z=xyz[2];c.yaw=f.a;c.grade=f.grade
+  }
+  graphDrive(dt,p){
+    for(const c of this.cars){
+      const e=network.edges[c.id],outs=network.nodes[e.to].out;
+      let target=outs.length?c.base:min(c.base,max(0,(e.len-c.s-6)*.55));
+      if(c.id===p.nav.id&&abs(c.lane*LANE-p.nav.d)<2&&p.nav.s>c.s)
+        target=min(target,max(0,(p.nav.s-c.s-6)*.7+max(0,p.u)*.6));
+      for(const other of this.cars)if(other.id===c.id&&other.lane===c.lane&&other.s>c.s)
+        target=min(target,max(0,(other.s-c.s-7)*.64+other.speed*.6));
+      c.brake=target<c.speed-1;
+      c.speed=approach(c.speed,target,dt*(c.brake?8:2.5));c.s+=c.speed*dt;
+      if(c.s>=e.len&&outs.length){c.id=outs[c.route++%outs.length];c.s-=e.len}
+      this.graphPlace(c);
+      if(abs(c.y-p.nav.y)>2.5||hypot(p.x-c.x,p.z-c.z)>5.1)continue;
+      const dx=c.x-p.x,dz=c.z-p.z,along=dx*sin(c.yaw)+dz*cos(c.yaw);
+      if(abs(along)>4.32||abs(dx*cos(c.yaw)-dz*sin(c.yaw))>=1.88)continue;
+      if(along>=0&&p.u>c.speed){
+        if(!p.contact)p.bump(p.u-c.speed);
+        p.u=c.speed*.93;p.v*=.45;
+        c.s=min(network.edges[c.id].len,c.s+4.32-along)
+      }else if(along<0){
+        c.s=max(0,c.s-4.32-along);c.speed=min(c.speed,max(0,p.u));
+        if(p.u<0){p.bump(-p.u);p.u=0}
+      }
+    }
+  }
   update(dt,p){
+    if(network){this.graphDrive(dt,p);return}
     const lateral=road.offset(p.x,p.z), heading=angle(p.yaw-road.dir(p.z));
     const along=p.u*cos(heading)-p.v*sin(heading);
     for(const c of this.cars){

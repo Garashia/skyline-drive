@@ -190,7 +190,9 @@ void main(){
     vec3 wash=texture(noiseMap,uv*vec2(.0048,.00149)).rgb;
     float streaks=texture(noiseMap,uv*vec2(.035,.00057)).b;
     float sheen=sat(.12+.35*tire+.6*wash.r+.35*wash.b+.18*streaks-.42*asphalt.rough);
-    float edge=6.95-abs(x);
+    // Red / green carry the left / right edge marking masks at junctions.
+    float verge=x<0.?tint.r:tint.g;
+    float edge=mix(7.,6.95-abs(x),verge);
     float joint=abs(mod(z+11.,36.)-18.);
     float tar=abs(abs(x)-1.48+.024*(wash.g-.5));
     float surface=(.49+grain*1.14)*(.78+.29*wash.g+.18*streaks);
@@ -218,12 +220,12 @@ void main(){
     c+=vec3(.038,.62,.76)*exp(-edge*1.07)*(.033+.235*micro*sheen);
     float dash=band(abs(mod(z+6.,12.)-6.),2.9,min(2.8,.5*za));
     float marker=abs(abs(x)-1.88);
-    float paint=max(dash*band(marker,.092,aa),band(abs(abs(x)-5.76),.10,aa));
+    float paint=max(dash*band(marker,.092,aa),band(abs(abs(x)-5.76),.10,aa)*verge);
     float wear=smoothstep(.11,.41,grain+.19*streaks)*asphalt.ao;
     c=mix(c,vec3(.783,.819,.861)*(.78+.38*grain)+.06*lamp,paint*wear);
     float bumps=band(abs(mod(z+.8,6.)-3.),.097,min(.3,za))*band(abs(abs(x)-5.97),.052,aa);
-    c+=bumps*vec3(.99,.61,.17);
-    c=mix(c,vec3(.90,.54,.21),band(abs(abs(x)-6.64),.063,aa)*wear);
+    c+=bumps*verge*vec3(.99,.61,.17);
+    c=mix(c,vec3(.90,.54,.21),band(abs(abs(x)-6.64),.063,aa)*wear*verge);
     // Expansion joints include their rubber gap and the polished steel lips.
     float plate=band(joint,.103,za*.46);
     vec3 steel=vec3(.215,.232,.27)*(.55+.86*grain);
