@@ -226,3 +226,9 @@ node --test tests/*.test.cjs
 ## 素材
 
 車体、街並み、架空の看板、道路、アイコン、テクスチャはこのプロジェクトのコードから生成します。エンジン音と走行音もブラウザ内で合成します。フォントは端末にあるものを使用します。第三者のライブラリ、3Dモデル、画像、録音、フォントファイルは同梱していません。
+
+## 制作について / AI-generated project
+
+本プロジェクトは、Garashia の指示に基づき、ChatGPT（OpenAI）が生成・実装しました。
+
+This project was generated and developed by ChatGPT (OpenAI) following Garashia's directions.
