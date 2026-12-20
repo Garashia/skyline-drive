@@ -35,21 +35,22 @@ class Festival {
   launch(p,c,lateral,closing){
     const duration=1.01+min(.17,closing*.006);
     const side=abs(lateral)>.27?Math.sign(lateral):this.serial%2?-1:1;
-    const push=13.8+min(6,closing*.19),along=p.u+push;
-    const dx=sin(p.yaw),dz=cos(p.yaw),drift=side*(2.3+min(2,abs(lateral)));
-    const slope=p.nav?p.nav.grade*cos(p.yaw-p.nav.a):road.grade(p.z)*dz;
+    const heading=p.yaw-(p.corner?.slide||0);
+    const push=13.8+min(6,closing*.19),along=p.speed+push;
+    const dx=sin(heading),dz=cos(heading),drift=side*(2.3+min(2,abs(lateral)));
+    const slope=p.nav?p.nav.grade*cos(heading-p.nav.a):road.grade(p.z)*dz;
     this.flights.push({
       age:0,duration,side,id:++this.serial,type:c.type??0,paint:c.paint??'#ff7547',
       x:c.x,y:(c.y??road.y(c.z))+.72,z:c.z,yaw:c.yaw,
       pitch:atan(c.grade??road.grade(c.z)*cos(c.yaw)),
       vx:along*dx+drift*dz,vz:along*dz-drift*dx,vy:duration*9.81+along*slope,
-      speed:p.u,heading:p.yaw,slope
+      speed:p.speed,heading,slope
     });
     if(this.flights.length>6)this.flights.shift();
     this.passes.delete(c);
     this.flash=1;this.collect(0);this.cue('lift',0,closing);
     // Keep most of the forward momentum. Never inject yaw or steering.
-    p.u*=.967;
+    p.u*=.967;p.v*=.967;
   }
   request(){
     if(!this.ready)return false;
@@ -85,10 +86,11 @@ class Festival {
     for(let j=this.salvo.length-1;j>=0;j--){
       const s=this.salvo[j];s.until-=dt;
       if(s.until>0)continue;
-      const u=sin(p.yaw),v=cos(p.yaw),side=[-1,1,0][s.slot],distance=48+6*s.slot;
-      const slope=p.nav?p.nav.grade*cos(p.yaw-p.nav.a):road.grade(p.z)*v;
+      const heading=p.yaw-(p.corner?.slide||0);
+      const u=sin(heading),v=cos(heading),side=[-1,1,0][s.slot],distance=48+6*s.slot;
+      const slope=p.nav?p.nav.grade*cos(heading-p.nav.a):road.grade(p.z)*v;
       const X=p.x+u*distance+v*side*10,Z=p.z+v*distance-u*side*10;
-      this.explode(X,roadHeight(p)+slope*distance+13+(s.large?3.5:0),Z,p.yaw,p.u,slope,s.kind,s.large?2.55:1.78,s.large);
+      this.explode(X,roadHeight(p)+slope*distance+13+(s.large?3.5:0),Z,heading,p.speed,slope,s.kind,s.large?2.55:1.78,s.large);
       this.salvo.splice(j,1)
     }
   }
@@ -123,13 +125,19 @@ class Festival {
     else this.want=!drive?0:max(0,this.want-dt);
     this.slipstream(p,traffic,dt);
     const f=p.nav,dir=f?.a??road.dir(p.z),k=f?.k??road.curvature(p.z);
-    const tracking=p.u>=11&&!p.reverse&&!p.contact&&p.skid<.34&&
-      abs(f?f.d:road.offset(p.x,p.z))<5.35&&abs(angle(p.yaw-dir))<.158;
+    // In a powered slide score the direction of travel. An uncontrolled
+    // skid, or turning the body without taking the bend, earns nothing.
+    const sliding=p.corner?.active&&p.corner.heat>.05;
+    const trackAngle=p.yaw+(sliding?atan2(p.v,p.u):0);
+    const tracking=p.u>=11&&!p.reverse&&!p.contact&&(sliding||p.skid<.34)&&
+      abs(f?f.d:road.offset(p.x,p.z))<5.35&&abs(angle(trackAngle-dir))<.158;
     if(!tracking)this.arc=0;
     else if(abs(k)>.0009&&p.r*k>0){
       if(this.arc*k<0)this.arc=0;
       this.arc+=Math.sign(k)*min(abs(p.r),p.u*abs(k)*1.18)*dt;
-      if(abs(this.arc)>.44){this.collect(2);this.arc=0}
+      if(abs(this.arc)>.44){
+        this.collect(2);if(sliding)this.note='ドリフト';this.arc=0
+      }
     }else this.arc=approach(this.arc,0,dt*.028);
     if(p.contact>0)this.chain=0;
     this.air=approach(this.air,this.boost>0&&input.gas>.01?1:0,dt*3.6)

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#10152a">
 <title>SKYLINE DRIVE ｜ 湾岸高速ドライブ</title>
-<meta name="description" content="夕暮れの近未来都市を走る3Dドライブシミュレーター。本格操舵と、走りで夜空に花火を描く星浜花火祭モードを搭載。">
+<meta name="description" content="夕暮れの近未来都市を走る3Dドライブシミュレーター。アクセルを踏んでカーブの内側へ。火花を散らすドリフトと星浜花火祭を楽しめます。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23081025'/%3E%3Cpath d='M6 49L33 13H43L25 49Z M31 49L47 13H51L57 49Z' fill='%2369ffe9'/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:dark;--accent:#69ffe9;--pad:clamp(18px,2.45vw,44px);--safeT:max(var(--pad),env(safe-area-inset-top));--safeL:max(var(--pad),env(safe-area-inset-left));--safeR:max(var(--pad),env(safe-area-inset-right));--safeB:max(22px,env(safe-area-inset-bottom));font-family:Arial,"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;color:#f6f9ff;background:#10152a}
@@ -143,6 +143,41 @@ small{font-size:11px;font-weight:900;font-style:italic;color:var(--accent);lette
  .links{margin-top:6px}
 }
 @media(max-width:375px){.links a{font-size:10px}.mobile #start{bottom:30%}}
+
+#cornerHud{
+  --heat:#ffc361;position:fixed;z-index:1;left:50%;top:calc(var(--safeT) + 9px);
+  transform:translateX(-50%);color:white;pointer-events:none;text-align:center;
+  text-shadow:0 2px 6px #0c0c31;white-space:nowrap;font-weight:800
+}
+#cornerHud[data-mode=boost]{--heat:var(--accent)}
+#cornerReadout{
+  display:flex;align-items:baseline;justify-content:center;gap:9px;
+  padding:6px 20px 8px;background:linear-gradient(90deg,transparent,#0b1228dc 18% 82%,transparent);
+  position:relative;font-style:italic;font-size:14px
+}
+#cornerReadout:after{content:"";position:absolute;bottom:0;height:2px;width:94%;background:linear-gradient(90deg,transparent,var(--heat),transparent)}
+#cornerLabel{color:var(--heat);letter-spacing:.07em}
+#cornerValue{font-size:23px;line-height:1;font-variant-numeric:tabular-nums;min-width:3.1em}
+#cornerReadout i{width:10px;height:10px;border:solid var(--heat);border-width:3px 3px 0 0;transform:skewX(-10deg) rotate(45deg);align-self:center;filter:drop-shadow(-5px 5px 0 var(--heat))}
+#cornerHud[data-side=left] i{transform:skewX(-10deg) rotate(-135deg)}
+#bestDrift:not(:empty){display:block;color:#ffcf7e;font-weight:700}
+.assist strong{color:#ffbe74}
+#driftCourse{color:#ffac86}
+#menu .tuning button{white-space:nowrap;font-size:clamp(10px,2.9vw,12px);gap:4px}
+@media(max-width:900px){#cornerHud{top:calc(var(--safeT) + 59px)}}
+@media(max-width:670px) and (orientation:portrait){
+  #cornerHud{top:calc(var(--safeT) + clamp(139px,21vh,190px))}
+  #cornerReadout{font-size:12px;padding:6px 16px 7px}
+  #cornerValue{font-size:19px}
+  .mobile #start{letter-spacing:0;font-size:clamp(10px,3.1vw,12px);padding:8px 10px}
+}
+@media(max-width:900px) and (orientation:landscape){
+  #cornerHud{top:calc(var(--safeT) + 2px)}
+  #cornerReadout{font-size:11px;gap:6px;padding:5px 13px}
+  #cornerValue{font-size:16px}
+  #cornerReadout i{width:7px;height:7px;border-width:2px 2px 0 0}
+}
+@media(max-width:420px){#menu .links a{font-size:10px}}
 </style>
 </head>
 <body>
@@ -172,6 +207,9 @@ small{font-size:11px;font-weight:900;font-style:italic;color:var(--accent);lette
     <i id="burn"></i>
   </button>
   <span id="sparkInfo"></span>
+</div>
+<div id="cornerHud" hidden>
+  <div id="cornerReadout"><i></i><span id="cornerLabel"></span><strong id="cornerValue"></strong><i></i></div>
 </div>
 <div id="start">
   <div id="keyHint"><kbd>↑</kbd><span>または</span><kbd>W</kbd></div>
@@ -210,8 +248,9 @@ small{font-size:11px;font-weight:900;font-style:italic;color:var(--accent);lette
         <div id="score"></div>
       </div>
     </section>
-    <p class="advice assist">カーブ減速（H）は加減速を補助します。操舵は手動です。</p>
+    <p class="advice assist"><strong>火花ドリフト</strong>　高速でアクセルと曲がる側のボタンを長押し。出口でハンドルを戻すと再加速します。<span id="bestDrift"></span></p>
     <div class="options tuning">
+      <button type="button" id="guide" aria-pressed="true" title="カーブ補正と火花ドリフト (G)">カーブ補正 <b>ON</b></button>
       <button type="button" id="curve" aria-pressed="false" title="カーブ減速 (H)">カーブ減速 <b>OFF</b></button>
       <button type="button" id="relief" aria-pressed="true" title="視差オクルージョンの切替">視差効果 <b>ON</b></button>
     </div>
@@ -220,7 +259,7 @@ small{font-size:11px;font-weight:900;font-style:italic;color:var(--accent);lette
       <button type="button" id="recover">車を中央へ</button>
       <button type="button" id="restart">最初から</button>
     </div>
-    <div class="links"><a id="festivalCourse" href="./index.html#hanabi">花火コースを走る ↗</a><a id="edit" href="./editor.html">立体マップエディタ ↗</a></div>
+    <div class="links"><a id="driftCourse" href="./index.html#drift">ドリフト練習 ↗</a><a id="festivalCourse" href="./index.html#hanabi">花火コースを走る ↗</a><a id="edit" href="./editor.html">立体マップエディタ ↗</a></div>
     <button id="resume" class="primary" type="submit" autofocus>走行に戻る</button>
   </form>
 </dialog>
@@ -302,13 +341,13 @@ const Tracks=(()=>{
     const x=spline(data.points.map(p=>p[0])),y=spline(data.points.map(p=>p[1]));
     const slope=z=>x(z,1),scale=z=>sqrt(1+slope(z)**2);
     const curvature=z=>x(z,2)/scale(z)**3;
-    function bendSpeed(z){
+    function bendSpeed(z,lateral=4.8){
       let limit=74,distance=0,prev=scale(z);
       for(let i=0;i<31;i++){
         const at=z+i*9,k=abs(curvature(at)),next=scale(at);
         if(i)distance+=4.5*(prev+next);
         prev=next;
-        if(k>.0007)limit=min(limit,sqrt(4.8/k+2*3.25*max(0,distance-12)));
+        if(k>.0007)limit=min(limit,sqrt(lateral/k+2*3.25*max(0,distance-12)));
       }
       return limit
     }
@@ -621,12 +660,12 @@ const Routes=(()=>{
     f.along=dx*sin(f.a)+dz*cos(f.a);
     return f
   }
-  function pace(net,f){
+  function pace(net,f,lateral=4.65){
     let speed=74;
     function visit(edge,from,offset){
       for(let s=from;s<=edge.len&&offset+s-from<=260;s+=6){
         const k=abs(at(edge,s).k);
-        if(k>.0007)speed=min(speed,sqrt(4.65/k+6.6*max(0,offset+s-from-9)))
+        if(k>.0007)speed=min(speed,sqrt(lateral/k+6.6*max(0,offset+s-from-9)))
       }
       const next=offset+edge.len-from;
       if(next<260)for(const id of net.nodes[edge.to].out)visit(net.edges[id],0,next)
@@ -662,6 +701,165 @@ const hanabiMap={"version":2,"start":0,"sky":0,"nodes":[{"x":0,"z":0,"y":0,"a":0
 
 const bayMap={"version":1,"points":[[0,0],[22,3],[80,4],[104,0],[80,-2],[75,1],[72,2],[-8,0],[-65,-2],[-8,1],[72,4],[93,5],[56,6],[36,7],[21,7],[8,6],[-4,5],[-22,3],[-80,1],[-103,-2],[-60,-2],[5,1],[39,3],[43,4],[2,2],[-20,1],[16,3],[68,3],[76,0],[22,-1]],"areas":[0,1,2,3,0],"items":[{"type":"beacon","z":224,"d":-87,"v":64},{"type":"sign","z":75,"d":0,"v":0},{"type":"building","z":146,"d":66,"v":26},{"type":"building","z":288,"d":-98,"v":29},{"type":"sign","z":618,"d":0,"v":1},{"type":"overpass","z":823,"d":0,"v":13},{"type":"building","z":979,"d":-55,"v":96},{"type":"building","z":1038,"d":63,"v":114},{"type":"sign","z":1325,"d":0,"v":2},{"type":"overpass","z":1570,"d":0,"v":18},{"type":"building","z":1682,"d":80,"v":68},{"type":"bridge","z":1945,"d":0,"v":40},{"type":"bridge","z":2160,"d":0,"v":53},{"type":"bridge","z":2375,"d":0,"v":40},{"type":"sign","z":2560,"d":0,"v":3},{"type":"beacon","z":2900,"d":84,"v":76},{"type":"sign","z":3160,"d":0,"v":3},{"type":"sign","z":3492,"d":0,"v":4},{"type":"overpass","z":3660,"d":0,"v":16},{"type":"building","z":3780,"d":-55,"v":65},{"type":"building","z":3820,"d":-62,"v":98},{"type":"overpass","z":3920,"d":0,"v":13},{"type":"overpass","z":4020,"d":0,"v":22},{"type":"building","z":4150,"d":58,"v":54},{"type":"sign","z":4310,"d":0,"v":0}]};
 
+// corner.js
+// Corner assist and powered slides. Work in the velocity frame, not the
+// body frame: the nose can be 15 degrees inside a bend while the tyres
+// carry the car along the road. No corrections to x, z, yaw or route ID.
+class Corner {
+  constructor(){
+    this.active=false;this.side=0;this.hold=0;this.follow=0;this.lane=0;
+    this.slide=0;this.heat=0;this.force=0;this.rate=0;this.release=0;
+    this.phase=0;this.exit=0;this.pending=0;this.distance=0;this.best=0;
+    this.traces=[];this.tick=0
+  }
+  // Preview only the local deck and unambiguous continuations. The open
+  // throat of a fork must stay neutral until the player chooses a side.
+  roadSample(p,speed){
+    const ahead=clamp(.13*speed,2,8),f=p.nav;
+    if(!f){
+      const z=p.z;
+      return {d:road.offset(p.x,z),dir:road.dir(z),k:road.curvature(z),
+        next:road.curvature(z+ahead/road.scale(z))}
+    }
+    const edge=network.edges[f.id],remaining=edge.len-f.s;
+    if(edge.join.some(j=>f.s<min(22,j.d*.43))||
+      (remaining<ahead&&network.nodes[edge.to].out.length>1))return null;
+    let next=f.k;
+    if(remaining>=ahead)next=Routes.at(edge,f.s+ahead).k;
+    else{
+      const out=network.nodes[edge.to].out;
+      if(out.length===1)next=Routes.at(network.edges[out[0]],ahead-remaining).k
+    }
+    return {d:f.d,dir:f.a,k:f.k,next}
+  }
+  prepare(p,dt,input,demand,cut){
+    const speed=p.speed,slip=atan2(-p.v,max(.01,p.u));
+    const sample=p.guide&&!p.reverse&&speed>9&&!p.contact?this.roadSample(p,speed):null;
+    const course=sample?angle(p.yaw-slip-sample.dir):0;
+    const valid=sample&&abs(course)<.48;
+    const k=valid?sample.k:0,sign=Math.sign(k);
+    const threshold=this.active&&this.side===sign?.00016:.00058;
+    const matching=abs(k)>threshold&&input.turn*sign>.09;
+    const corner=matching&&!input.brake;
+    this.exit=max(0,this.exit-dt);
+    if(!p.guide||p.reverse||p.contact||speed<8||input.brake)this.exit=0;
+    if(corner){
+      if(sign!==this.side){
+        this.hold=0;this.distance=0;this.phase=0;this.side=sign;
+        this.lane=clamp(sample.d,-3.65,3.65)
+      }
+      this.hold=min(1,this.hold+dt);
+      this.release=this.distance>25?.94:.43;
+      if(speed>=11&&demand*sign>.07)this.active=true;
+    }else{
+      this.release=max(0,this.release-dt);
+      this.hold=0
+    }
+    const pressing=corner&&demand*sign>0;
+    const authority=pressing?smooth(.04,.69,abs(demand)):0;
+    const power=authority*smooth(.11,.42,this.hold)*smooth(13,24,speed)*input.gas;
+    const winding=valid&&abs(k)>.00012&&k*this.side>0;
+    const ending=this.active&&(!winding||!input.turn);
+    const opposing=input.turn*this.side<0;
+    // Harder and faster bends let the rear swing farther out. Stick reversal
+    // or a lift unwinds it; the vehicle still needs room to settle.
+    const load=speed*speed*abs(k);
+    const desire=power*(.075+.198*smooth(1.2,12,load));
+    this.follow=approach(this.follow,authority,dt*(authority>this.follow?6:opposing?15:7));
+    this.heat=approach(this.heat,this.active?power*(.4+.6*smooth(1.4,10,load)):0,dt*4.4);
+    if(!this.active){
+      this.slide=0;this.force=0;this.rate=0;this.phase=0;this.distance=0;
+      if(!this.release)this.side=0;
+      // Hands off: only a fraction of the geometric steering, never lane
+      // centring. No input correction on straights, in reverse or at forks.
+      const hint=valid&&!input.turn&&!input.brake&&abs(k)>.0005?
+        .27*clamp(k*(WHEELBASE+.0028*speed*speed),-cut,cut)*smooth(9,18,speed):0;
+      return cut*demand+hint
+    }
+    this.slide=slip;
+    const control=opposing||!valid||input.brake?0:this.follow;
+    const aim=clamp(this.lane+sign*.72*authority,-4,4);
+    // Feed-forward for the arc plus bounded damping of outward velocity.
+    // The steering request remains proportional on an analogue stick.
+    const aimK=winding?mix(k,sample.next,.48):0;
+    const path=speed*speed*aimK/max(.66,1-aimK*(valid?sample.d:0));
+    const normal=valid?speed*sin(course):0;
+    const trim=clamp(-2.45*normal-1.55*((valid?sample.d:0)-aim),-5.7,5.7);
+    const guided=path*(.79+.21*abs(demand))+trim;
+    const neutral=winding&&valid&&!opposing?.27*path:0;
+    let free=8.25*demand+neutral;
+    if(ending&&!opposing&&!input.brake&&this.release>0&&valid){
+      // Allow for thumb lift just before the tangent. Carry the last
+      // fraction of a long arc, then damp lateral speed on the way out.
+      const carry=smooth(.39,.69,this.release)*input.gas;
+      const settle=smooth(.05,.37,this.release);
+      free=mix(free,mix(neutral,path,carry)-clamp(5.4*normal,-6,6),settle)
+    }
+    const requested=mix(free,guided,control);
+    const limit=(9.3+6.9*smooth(11,20,speed))*sqrt(max(.23,1-.74*p.brake*p.brake));
+    this.force=approach(this.force,clamp(requested,-limit,limit),dt*(opposing?75:52));
+    this.rate=approach(this.rate,desire*sign,dt*(opposing?.97:.78));
+    const settled=!corner&&this.release===0&&abs(slip)<.021&&abs(this.rate)<.01;
+    if(settled||speed<8||p.reverse||p.contact){
+      this.active=false;this.rate=this.force=this.slide=this.follow=0;
+      return cut*demand
+    }
+    // At high slip angles the front wheels counter-steer into the slide.
+    return clamp(atan(WHEELBASE*this.force/max(64,speed*speed))+.0026*this.force-slip*.85,-.36,.36)
+  }
+  integrate(p,dt,speed){
+    // Simplified arcade tyre model. Allocate a bounded lateral force and
+    // yaw moment to the two axles. Resolve speed along the resulting travel
+    // direction so that creating sideslip cannot create kinetic energy.
+    const slip=this.slide,accel=this.force;
+    const travelRate=accel/max(8,speed);
+    const yawGoal=travelRate+clamp((this.rate-slip)*6,-.93,.93);
+    const moment=clamp((yawGoal-p.r)*2470*13,-11700,11700);
+    const front=(1490*accel*REAR+moment)/WHEELBASE;
+    const rear=1490*accel-front;
+    const dr=dt*(front*FRONT-rear*REAR)/2470;
+    const beta=slip+(p.r+dr*.5-travelRate)*dt;
+    p.r+=dr;
+    this.slide=beta;
+    p.u=speed*cos(beta);p.v=-speed*sin(beta);
+    p.skid=smooth(.046,.26,abs(beta));
+    return accel
+  }
+  record(p,dt,input){
+    this.tick++;
+    const lit=this.active&&!p.contact&&!input.brake&&this.heat>.12&&abs(this.slide)>.034;
+    if(lit){
+      this.pending=0;this.distance+=dt*p.speed;
+      this.best=max(this.best,this.distance);
+      this.phase=1
+    }else if(this.phase===1&&this.heat<=.12){
+      // A clean exit earns a short kick. Reversing, braking and impacts
+      // always win, and a partial slide cannot be farmed by tapping.
+      if(this.distance>25&&p.guide&&!p.reverse&&!p.contact&&!input.brake&&
+        !p.autoBrake&&input.gas>.1&&input.turn*this.side>=0&&p.speed>14){
+        this.pending=.57
+      }
+      this.phase=0;this.distance=0
+    }
+    if(p.contact||input.brake||p.autoBrake||!p.guide||p.reverse){
+      this.phase=0;this.distance=0;this.exit=this.pending=0
+    }
+    if(this.pending>0){
+      this.pending=max(0,this.pending-dt);
+      if(input.turn*this.side<0||input.gas<.1)this.pending=0;
+      else if(abs(input.turn)<.1){this.pending=0;this.exit=.78}
+    }
+    // Save real tyre positions in world space. A ring of 30 samples covers
+    // the visible road behind the car even on a low refresh-rate phone.
+    if(!(this.tick%2)&&lit){
+      this.traces.push({x:p.x,z:p.z,y:p.nav?.y??road.y(p.z),yaw:p.yaw,bearing:p.yaw-this.slide,
+        slope:(p.nav?.grade??road.grade(p.z))*cos(p.yaw-(p.nav?.a??0)),
+        side:Math.sign(this.slide),speed:p.speed,heat:this.heat,tick:this.tick})
+    }
+    while(this.traces.length&&this.tick-this.traces[0].tick>=60)this.traces.shift()
+  }
+}
+
 // vehicle.js
 // Steering sign convention on the road plane: +x right, +z forward,
 // positive steering turns toward +x. SI units, radians. Integrate at 120 Hz.
@@ -678,7 +876,8 @@ function randomSource(seed){
 }
 const HALF=6.96, LANE=3.76, STEP=1/120;
 const courseHash=typeof location==='undefined'?'':location.hash;
-const network=courseHash==='#hanabi'?Routes.load('#spiral',hanabiMap):Routes.load(courseHash,spiralMap);
+const driftTrial=courseHash==='#drift';
+const network=driftTrial||courseHash==='#hanabi'?Routes.load('#spiral',hanabiMap):Routes.load(courseHash,spiralMap);
 const paradeCourse=!!network&&JSON.stringify(network.data)===JSON.stringify(Routes.parse(hanabiMap));
 const journey=Tracks.trip(bayMap,network?'':courseHash);
 const {road}=journey;
@@ -686,16 +885,21 @@ const districts=Tracks.districts,zoneIndex=Tracks.zone;
 const WHEELBASE=2.72, FRONT=1.24, REAR=WHEELBASE-FRONT;
 const gearRatios=[3.55,2.18,1.52,1.15,.9,.74];
 class Car {
-  constructor(){this.distance=0;this.curveAssist=false;this.reset(0)}
+  constructor(){this.distance=0;this.curveAssist=false;this.guide=false;this.reset(0)}
   reset(z,fromStart=true){
+    this.corner=new Corner();
     Object.assign(this,{x:road.x(z),z,yaw:road.dir(z),u:0,v:0,r:0,steer:0,stick:0,
       brake:0,gas:0,reverse:false,gear:0,rpm:850,shift:0,spin:0,roll:0,pitch:0,
       impact:0,skid:0,contact:0,pace:74,sampleZ:-1e6,autoBrake:0,terminal:false});
     if(network){
       const id=!fromStart&&this.nav?this.nav.id:network.first;
-      const s=!fromStart&&this.nav?this.nav.s:0;
+      const s=!fromStart&&this.nav?this.nav.s:driftTrial?network.edges[id].len-23:0;
       this.place(id,s)
     }
+  }
+  rollingStart(){
+    if(!driftTrial||this.reverse||this.speed>.01)return;
+    this.steer=this.stick=0;this.u=140/3.6;this.gear=3;this.rpm=4750;this.gas=1
   }
   place(id,station){
     this.nav=Routes.at(network.edges[id],station);
@@ -709,7 +913,7 @@ class Car {
   }
   bump(delta){this.impact=max(this.impact,clamp(delta/9,.08,1));this.contact=.38}
   update(dt,input){
-    const speed=abs(this.u),sgn=this.reverse?-1:1;
+    const corner=this.corner,speed=corner.active?this.speed:abs(this.u),sgn=this.reverse?-1:1;
     this.impact*=exp(-dt*8);this.contact=max(0,this.contact-dt);
     // A key sets steering demand. Rack travel takes time even at rest.
     const target=clamp(input.turn,-1,1);
@@ -724,19 +928,21 @@ class Car {
     const wheelAngle=atan(WHEELBASE*8.25/(speed*speed+34.2));
     const slipAllowance=.0245*smooth(8,36.5,speed);
     const cut=wheelAngle+slipAllowance;
-    this.steer=approach(this.steer,cut*demand,(opposing||!target?3.2:1.9)*dt);
+    const rack=corner.prepare(this,dt,input,demand,cut);
+    this.steer=approach(this.steer,rack,(opposing||!target?3.2:1.9)*dt);
     // Optional longitudinal help. It has no connection to the steering rack.
     const axis=this.nav?this.nav.a:road.dir(this.z),station=this.nav?this.distance:this.z;
     const assist=this.curveAssist&&!this.reverse&&speed>(this.nav?8:20)&&cos(this.yaw-axis)>.75;
     if(assist&&abs(station-this.sampleZ)>=1.5){
-      this.pace=this.nav?Routes.pace(network,this.nav):road.bendSpeed(this.z);
+      const lateral=this.guide?12.5:undefined;
+      this.pace=this.nav?Routes.pace(network,this.nav,lateral):road.bendSpeed(this.z,lateral);
       this.sampleZ=station;
     }
     const excess=assist?speed-this.pace:-10;
     this.autoBrake=clamp(excess*.17,0,.46);
     this.brake=approach(this.brake,max(input.brake,this.autoBrake),dt*7.5);
     // Ease drive torque near full lock, leaving front grip for the turn.
-    const reduction=this.reverse?0:.81*smooth(.36,1,abs(demand))*smooth(11,27,speed);
+    const reduction=this.reverse?0:mix(.81,.075,corner.follow)*smooth(.36,1,abs(demand))*smooth(11,27,speed);
     this.gas=approach(this.gas,input.brake?0:input.gas*(1-reduction)*(1-smooth(-2.6,0,excess)),dt*5.7);
 
     const wheelRpm=speed*60/(2*PI*.342)*3.82;
@@ -754,10 +960,13 @@ class Car {
     // the resulting acceleration, including during an assisted corner.
     const show=this.festival;
     if(show&&show.boost>0&&!this.reverse&&input.gas>.01&&!input.brake){
-      thrust+=this.gas*6.1*(1-smooth(53,68,speed))*(1-smooth(.2,.65,abs(demand)))*
+      const reserve=.5*corner.heat*(1-smooth(9,14,abs(corner.force)));
+      thrust+=this.gas*6.1*(1-smooth(53,68,speed))*max(reserve,1-smooth(.2,.65,abs(demand)))*
         (1-smooth(-4,0,excess))*(1-smooth(0,.08,this.brake))
     }
-    const drag=.14+.00039*speed*speed*(1-.61*(show?.draft||0))+.009*speed*(1-this.gas);
+    if(corner.exit>0&&!input.brake&&input.gas>.01&&!this.reverse)
+      thrust+=3.85*this.gas*smooth(0,.35,corner.exit)*(1-smooth(49,67,speed))*(1-smooth(-4,0,excess));
+    const drag=.16*corner.heat+.14+.00039*speed*speed*(1-.61*(show?.draft||0))+.009*speed*(1-this.gas);
     const slope=sgn*9.81*(this.nav?this.nav.grade*cos(this.yaw-axis):road.grade(this.z)*cos(this.yaw));
     const hold=this.gas<.01&&speed<.45;
     const accel=thrust-drag-this.brake*9.8-(hold?max(0,slope):slope);
@@ -769,7 +978,9 @@ class Car {
     // with a no-slip kinematic blend below 7 m/s to avoid division near rest.
     const kR=this.u*tan(this.steer)/WHEELBASE, kV=kR*REAR;
     let latA=this.u*kR;
-    if(next>3.5&&!this.reverse){
+    if(corner.active){
+      latA=corner.integrate(this,dt,next)
+    }else if(next>3.5&&!this.reverse){
       const mass=1490, inertia=2470, g=9.81;
       // Aero drag and gravity act close to the centre of mass. Only use
       // drive and brake force at the contact patch for weight transfer.
@@ -806,6 +1017,7 @@ class Car {
     this.roll=mix(this.roll,clamp(latA*.0048,-.052,.052),1-exp(-dt*6));
     this.pitch=mix(this.pitch,clamp(longA*.004,-.04,.04),1-exp(-dt*7));
     this.resolveWall(dt);
+    corner.record(this,dt,input);
   }
   resolveWall(dt){
     if(this.nav){
@@ -816,7 +1028,7 @@ class Car {
       if(over||under){
         this.x=f.x+cos(f.a)*f.d;this.z=f.z-sin(f.a)*f.d;
         if(this.speed>3)this.bump(this.speed);
-        this.u=this.v=this.r=0;this.terminal=over;
+        this.u=this.v=this.r=0;this.terminal=over;this.corner.active=false;
       }else if(f.s<lane.len-.1)this.terminal=false
     }
     const d=this.nav?this.nav.d:road.offset(this.x,this.z),side=Math.sign(d);
@@ -831,7 +1043,8 @@ class Car {
       if(normal>1.3&&!this.contact)this.bump(normal);
       // Inelastic glancing impact. Only movement into the wall is removed.
       this.u*=max(0,1-dt*(.5+1.6*abs(sin(a))));
-      this.v=0;
+      this.v=0;this.corner.active=false;this.corner.phase=0;
+      this.corner.heat=this.corner.slide=this.corner.exit=this.corner.pending=0;
       if(this.speed>.01){
         const tangent=abs(a)>PI/2?angle(dir+PI):dir;
         this.yaw=angle(this.yaw+angle(tangent-this.yaw)*(1-exp(-dt*min(this.speed*2,12))));
@@ -1033,21 +1246,22 @@ class Festival {
   launch(p,c,lateral,closing){
     const duration=1.01+min(.17,closing*.006);
     const side=abs(lateral)>.27?Math.sign(lateral):this.serial%2?-1:1;
-    const push=13.8+min(6,closing*.19),along=p.u+push;
-    const dx=sin(p.yaw),dz=cos(p.yaw),drift=side*(2.3+min(2,abs(lateral)));
-    const slope=p.nav?p.nav.grade*cos(p.yaw-p.nav.a):road.grade(p.z)*dz;
+    const heading=p.yaw-(p.corner?.slide||0);
+    const push=13.8+min(6,closing*.19),along=p.speed+push;
+    const dx=sin(heading),dz=cos(heading),drift=side*(2.3+min(2,abs(lateral)));
+    const slope=p.nav?p.nav.grade*cos(heading-p.nav.a):road.grade(p.z)*dz;
     this.flights.push({
       age:0,duration,side,id:++this.serial,type:c.type??0,paint:c.paint??'#ff7547',
       x:c.x,y:(c.y??road.y(c.z))+.72,z:c.z,yaw:c.yaw,
       pitch:atan(c.grade??road.grade(c.z)*cos(c.yaw)),
       vx:along*dx+drift*dz,vz:along*dz-drift*dx,vy:duration*9.81+along*slope,
-      speed:p.u,heading:p.yaw,slope
+      speed:p.speed,heading,slope
     });
     if(this.flights.length>6)this.flights.shift();
     this.passes.delete(c);
     this.flash=1;this.collect(0);this.cue('lift',0,closing);
     // Keep most of the forward momentum. Never inject yaw or steering.
-    p.u*=.967;
+    p.u*=.967;p.v*=.967;
   }
   request(){
     if(!this.ready)return false;
@@ -1083,10 +1297,11 @@ class Festival {
     for(let j=this.salvo.length-1;j>=0;j--){
       const s=this.salvo[j];s.until-=dt;
       if(s.until>0)continue;
-      const u=sin(p.yaw),v=cos(p.yaw),side=[-1,1,0][s.slot],distance=48+6*s.slot;
-      const slope=p.nav?p.nav.grade*cos(p.yaw-p.nav.a):road.grade(p.z)*v;
+      const heading=p.yaw-(p.corner?.slide||0);
+      const u=sin(heading),v=cos(heading),side=[-1,1,0][s.slot],distance=48+6*s.slot;
+      const slope=p.nav?p.nav.grade*cos(heading-p.nav.a):road.grade(p.z)*v;
       const X=p.x+u*distance+v*side*10,Z=p.z+v*distance-u*side*10;
-      this.explode(X,roadHeight(p)+slope*distance+13+(s.large?3.5:0),Z,p.yaw,p.u,slope,s.kind,s.large?2.55:1.78,s.large);
+      this.explode(X,roadHeight(p)+slope*distance+13+(s.large?3.5:0),Z,heading,p.speed,slope,s.kind,s.large?2.55:1.78,s.large);
       this.salvo.splice(j,1)
     }
   }
@@ -1121,13 +1336,19 @@ class Festival {
     else this.want=!drive?0:max(0,this.want-dt);
     this.slipstream(p,traffic,dt);
     const f=p.nav,dir=f?.a??road.dir(p.z),k=f?.k??road.curvature(p.z);
-    const tracking=p.u>=11&&!p.reverse&&!p.contact&&p.skid<.34&&
-      abs(f?f.d:road.offset(p.x,p.z))<5.35&&abs(angle(p.yaw-dir))<.158;
+    // In a powered slide score the direction of travel. An uncontrolled
+    // skid, or turning the body without taking the bend, earns nothing.
+    const sliding=p.corner?.active&&p.corner.heat>.05;
+    const trackAngle=p.yaw+(sliding?atan2(p.v,p.u):0);
+    const tracking=p.u>=11&&!p.reverse&&!p.contact&&(sliding||p.skid<.34)&&
+      abs(f?f.d:road.offset(p.x,p.z))<5.35&&abs(angle(trackAngle-dir))<.158;
     if(!tracking)this.arc=0;
     else if(abs(k)>.0009&&p.r*k>0){
       if(this.arc*k<0)this.arc=0;
       this.arc+=Math.sign(k)*min(abs(p.r),p.u*abs(k)*1.18)*dt;
-      if(abs(this.arc)>.44){this.collect(2);this.arc=0}
+      if(abs(this.arc)>.44){
+        this.collect(2);if(sliding)this.note='ドリフト';this.arc=0
+      }
     }else this.arc=approach(this.arc,0,dt*.028);
     if(p.contact>0)this.chain=0;
     this.air=approach(this.air,this.boost>0&&input.gas>.01?1:0,dt*3.6)
@@ -2165,8 +2386,11 @@ function makeWheel(gpu){
 // scene.js
 function cameraPose(state,p,w,h,time,dt,camera){
     const ratio=w/h,v=p.speed,reverse=p.reverse,back=reverse?PI:0;
-    if(abs(state.lastZ-p.z)>18||abs(angle(state.look-p.yaw))>1.1)state.look=p.yaw;
-    state.look=angle(state.look+angle(p.yaw-state.look)*(1-exp(-dt*9)));
+    const bend=p.corner,slide=bend.slide,heat=p.quiet?0:bend.heat;
+    // Chase along the direction of travel, leaving the rotating body visible.
+    const bearing=p.yaw-slide*(p.quiet?1:1.18);
+    if(abs(state.lastZ-p.z)>18||abs(angle(state.look-bearing))>1.1)state.look=bearing;
+    state.look=angle(state.look+angle(bearing-state.look)*(1-exp(-dt*9)));
     state.lastZ=p.z;
     const cy=p.nav?.y??road.y(p.z),dir=p.nav?.a??0,tilt=p.nav?.grade??road.grade(p.z);
     const grade=atan(tilt*cos(p.yaw-dir));
@@ -2174,15 +2398,15 @@ function cameraPose(state,p,w,h,time,dt,camera){
     let jolt=p.impact*.055*sin(time*69);
     let cam={x:p.x,y:cy,z:p.z,f:1.97,pitch:0,yaw:p.yaw+back};
     if(camera===0){
-      const narrow=smooth(.1,1.36,ratio), reach=mix(8.25,6.92,narrow)+min(.72,v*.011);
+      const narrow=smooth(.1,1.36,ratio), reach=mix(8.25,6.92,narrow)+min(.72,v*.011)+.50*heat;
       const look=state.look+back;
       cam.x=p.x-sin(look)*reach;cam.z=p.z-cos(look)*reach;
       if(p.nav){
         const d=(cam.x-p.nav.x)*cos(dir)-(cam.z-p.nav.z)*sin(dir),shift=clamp(d,-6.75,6.75)-d;
         cam.x+=cos(dir)*shift;cam.z-=sin(dir)*shift;
       }else cam.x=road.at(cam.z,clamp(road.offset(cam.x,cam.z),-6.75,6.75));
-      cam.y=ground(cam.x,cam.z)+mix(2.69,2.14,narrow)+min(v,52)*.003+jolt;
-      cam.yaw=atan2(p.x-cam.x,p.z-cam.z)+angle(p.yaw-state.look)*.39;
+      cam.y=ground(cam.x,cam.z)+mix(2.69,2.14,narrow)+min(v,52)*.003+jolt+.10*heat;
+      cam.yaw=atan2(p.x-cam.x,p.z-cam.z)+angle(bearing-state.look)*.39+slide*mix(.085,.22,narrow);
       cam.pitch=(reverse?-grade:grade)-mix(.068,.115,narrow)+.14*p.pitch;
       cam.f=mix(1.32,1.97,narrow)-.19*smooth(0,58,v);
     }else{
@@ -2195,6 +2419,11 @@ function cameraPose(state,p,w,h,time,dt,camera){
     // Let the driver see the bend opening up. Pan with the measured yaw
     // rate, without changing either the physics or the path of the vehicle.
     if(!reverse)cam.yaw+=clamp(p.r*(camera===0?.095:.17),-.054,.054)*smooth(7,22,v);
+    if(camera!==0)cam.yaw-=slide*.86;
+    if(!p.quiet){
+      cam.f*=1-.072*heat-.075*smooth(.06,.67,bend.exit);
+      cam.pitch+=.012*heat
+    }
     if(p.nav)cam.surface={dir,grade:tilt,y:ground(cam.x,cam.z),
       offset:(cam.x-p.nav.x)*cos(dir)-(cam.z-p.nav.z)*sin(dir)};
     const show=p.festival;
@@ -2406,6 +2635,7 @@ function drawHud(c,w,h,state){
   top.addColorStop(0,'#03081e91');top.addColorStop(.2,'#080c1c00');
   top.addColorStop(.65,'#04091900');top.addColorStop(1,'#050b20a8');
   c.fillStyle=top;c.fillRect(0,0,w,h);
+  if(state.cam&&(p.corner.traces.length||p.corner.exit))drawSlide(c,w,h,p,state.cam,camera);
   if(p.festival&&state.cam)drawFireworks(c,w,h,p,state.cam,camera);
   if(camera===1&&!p.reverse)cockpit(c,w,h,p);
   if(p.autoBrake>.005){
@@ -2562,9 +2792,30 @@ function citySky(c,cam,w,h,f,art){
 }
 function paintHero(c,p,x,y,size,time){
   c.save();c.translate(x,y);c.scale(size,size);
+  // Place the bumper behind the centre of mass. Reveal the outer flank
+  // of the fastback as the rear swings away from the line of travel.
+  const slide=sin(p.corner.slide),stretch=abs(slide);
+  c.translate(-345*slide,26*stretch);
   bloom(c,0,-10,329,78,'#040512');
   bloom(c,0,-7,239,36,'#030611');
   const rev=p.reverse;
+  if(stretch>.012){
+    c.save();c.scale(Math.sign(slide),1);
+    const nose=188+428*stretch;
+    polygon(c,[[143,-4],[nose,-85],[nose+2,-143],[113,-109]],'#111022');
+    polygon(c,[[153,-14],[nose,-100],[nose+1,-145],[92,-194],[141,-111]],
+      ramp(c,157,-132,nose,-78,['#8990b1','#aebedf','#595a79']));
+    polygon(c,[[168,-100],[nose-19,-142],[126,-191],[105,-179]],'#17233a');
+    line(c,117,-184,nose-19,-142,'#e8dfee',5);
+    line(c,175,-102,nose-19,-142,'#494e76',5);
+    line(c,165,-67,nose,-124,'#f3e9ff',3);
+    for(let v of [.24,.88]){
+      const x=mix(166,nose,v),y=-28-86*v;
+      c.beginPath();c.ellipse(x,y,9+stretch*27,35-v*8,0,0,PI*2);c.fillStyle='#0b1021';c.fill();
+      c.beginPath();c.ellipse(x+3,y,3+stretch*17,21-v*5,0,0,PI*2);c.fillStyle='#575878';c.fill()
+    }
+    c.restore()
+  }
   for(let s of [-1,1]){
     bloom(c,s*128,15,133,48+43*p.brake,rev?'#88caff':'#a91327');
     bloom(c,s*131,18,114,22+54*p.brake,rev?'#99daff':'#e91a2c');
@@ -3396,6 +3647,107 @@ function drawFireworks(c,w,h,p,cam,camera){
   c.restore()
 }
 
+// sparks.js
+// Tyre trails are reconstructed from time-stamped rear axle poses. Each
+// particle inherits some vehicle velocity, cooling and falling as it fans out.
+function rearPoint(sample,side,back=1.92,width=.89){
+  const {x,y,z,yaw,slope}=sample,c=cos(yaw),s=sin(yaw);
+  return [x+side*width*c-back*s,y+.055-slope*back,z-side*width*s-back*c]
+}
+function drawSlide(c,w,h,p,cam,camera){
+  const corner=p.corner,quiet=p.quiet||p.festival?.reduced;
+  if(!corner.traces.length&&!corner.exit||p.reverse)return;
+  const project=skyProject(cam,w,h),intensity=corner.heat;
+  c.save();c.lineCap='round';c.globalCompositeOperation='lighter';
+  const kick=smooth(.02,.64,corner.exit);
+  if(!quiet){
+    const time=corner.tick*STEP;
+    for(let side of [-1,1]){
+      const lit=side*corner.side<0;
+      c.globalAlpha=(lit?.29:.12)*intensity+.32*kick;
+      bloom(c,side>0?w:0,h*.71,w*.24,h*.47,kick?'#39ffea':lit?'#ff783c':'#9659ff');
+      if(camera!==0||kick>0){
+        const r=randomSource(725+side);
+        for(let j=0;j<24;j++){
+          const phase=mod(r()+time*(1.05+r()),1),u=.5+phase*.78;
+          const x=side*(w*.58+.23*h*r()),y=(r()-.22)*h,len=.06+.18*r();
+          c.globalAlpha=sin(PI*phase)*(.49*intensity+.43*kick);
+          line(c,w/2+x*u,h*.4+y*u,w/2+x*(u-len),h*.4+y*(u-len),
+            kick?'#9afffe':j%2?'#ffb14b':'#e292ff',.75+r()*2)
+        }
+      }
+    }
+  }
+  if(camera!==0){c.restore();return}
+  const scale=clamp(h/740,.68,1.45);
+  for(let side of [-1,1]){
+    const outer=side*corner.side<0;
+    let last=null;
+    for(let i=corner.traces.length-1;i>=0;i--){
+      const e=corner.traces[i],age=(corner.tick-e.tick)*STEP;
+      const [X,Y,Z]=rearPoint(e,side);
+      const start=project(X,Y,Z);
+      if(!quiet&&start[3]>1.25&&start[1]<1.4*h){
+        if(last&&last.tick-e.tick===2){
+          const end=last.start;
+          c.globalAlpha=.18*e.heat;
+          line(c,start[0],start[1],end[0],end[1],outer?'#ff563e':'#ac5aff',.132*start[2]);
+          c.globalAlpha=.58*e.heat;
+          line(c,start[0],start[1],end[0],end[1],outer?'#ff9748':'#bb85ff',.028*start[2])
+        }else if(age<.03){
+          c.globalAlpha=intensity*.89;
+          bloom(c,start[0],start[1],start[2]*.96,start[2]*.43,outer?'#ff631b':'#ab57fd');
+          bloom(c,start[0],start[1],start[2]*.44,start[2]*.17,'#ffbf51')
+        }
+        last={start,tick:e.tick}
+      }
+      if(age>.345)break;
+      const rnd=randomSource(e.tick*131+side*273),dx=sin(e.bearing),dz=cos(e.bearing);
+      const count=quiet?2:outer?17:12;
+      for(let j=0;j<count;j++){
+        const life=.114+.23*rnd(),speed=e.speed*(.29+.54*rnd()),lat=side*(.6+rnd()**2*(outer?21:16));
+        const up=.65+rnd()**2*(outer?9.4:7.3),tail=.006+.024*rnd(),width=(.54+1.55*rnd())*scale;
+        const t=age+rnd()*.016;
+        if(t>life)continue;
+        const point=t=>{
+          const u=speed*t*(1-.78*t),v=lat*t;
+          const lift=up*t-7.4*t*t;
+          return project(X+dx*u+dz*v,Y+u*e.slope+(lift>0?lift:-.26*lift),Z+dz*u-dx*v)
+        };
+        const A=point(max(0,t-tail)),B=point(t);
+        if(B[3]<1||A[3]<1||B[0]<-w*.2||B[0]>1.2*w||B[1]>1.32*h||B[1]<.36*h)continue;
+        const strength=(quiet?.38:1)*e.heat*(1-smooth(.16,1,t/life))*smooth(0,.044,t);
+        const color=j%5===0?'#cb59ed':j%3===0?'#ff3614':j%2?'#ff8312':'#ffd565';
+        if(!quiet){
+          c.globalAlpha=.16*strength;
+          line(c,A[0],A[1],B[0],B[1],color,width*3.7)
+        }
+        c.globalAlpha=strength;
+        line(c,A[0],A[1],B[0],B[1],color,width);
+        if(!quiet){
+          c.globalAlpha=.89*strength;
+          line(c,mix(A[0],B[0],.72),mix(A[1],B[1],.72),B[0],B[1],'#fff8c7',width*.86);
+          if(j%5===0){
+            circle(c,B[0],B[1],width*1.22,'#fff2c0');
+            if(j===0&&width>1.26){
+              const n=width*4;
+              line(c,B[0]-n,B[1],B[0]+n,B[1],'#ffb84a',.84);
+              line(c,B[0],B[1]-n,B[0],B[1]+n,'#fff59b',.84)
+            }
+          }
+        }
+      }
+    }
+    if(kick&&!quiet){
+      const [X,Y,Z]=rearPoint({...p,y:roadHeight(p),slope:p.nav?.grade??road.grade(p.z)},side,2.22,.635);
+      const [x,y,q]=project(X,Y+.14,Z);
+      c.globalAlpha=kick*.73;
+      bloom(c,x,y,.33*q,.25*q,'#45cdf9');bloom(c,x,y+.15*q,.52*q,.32*q,'#46fedb')
+    }
+  }
+  c.restore()
+}
+
 // sound.js
 // Synthesized four-stroke engine, tyre noise and road rumble. No audio files.
 class Engine {
@@ -3420,7 +3772,7 @@ class Engine {
         const noise=this.noise=ctx.createBuffer(1,2*ctx.sampleRate,ctx.sampleRate);
         const data=noise.getChannelData(0);const rnd=randomSource(9981);
         for(let i=0;i<data.length;i++)data[i]=rnd()*2-1;
-        this.noises=[640,1940,124].map(f=>{
+        this.noises=[640,1940,124,4900].map(f=>{
           const node=ctx.createBufferSource();node.buffer=noise;node.loop=true;
           return layer(node,f,'bandpass')
         });
@@ -3465,6 +3817,8 @@ class Engine {
       play(0,.83,123,36,.89*value);play(.016,1.03,1200,89,.93*value,true);
       play(.1,.87,note*2,note*1.98,.09);
       for(let k=0;k<5;k++)play(.125+k*.098+.027*sin(k*5),.102,6300,1090,.36-.035*k,true)
+    }else if(name==='exit'){
+      play(0,.36,83,275,.24);play(.03,.61,590,5700,.56,true)
     }else if(name==='boost'){
       play(0,1.12,72,377,.31);play(0,1.57,320,4600,.56,true)
     }
@@ -3490,9 +3844,16 @@ class Engine {
       set(freq,90+hz*2+g*470);set(gain,(.042+g*.115)*[1,.73,1.12][j]);
     });
     const s=clamp(p.speed/54,0,1);
-    const wind=(show?.air||0)+(show?.draft||0)*.46;
+    const heat=p.corner.heat*(p.quiet?.27:1),exit=p.corner.exit;
+    if(exit>0&&!this.exiting)this.effect({name:'exit'},p.quiet);
+    this.exiting=exit>0;
+    const wind=(show?.air||0)+(show?.draft||0)*.46+heat*.32+exit*.4;
     set(this.noises[0].gain,s*.28+wind*.23);set(this.noises[0].freq,220+s*790+wind*1490);
-    set(this.noises[1].gain,p.skid*.16);set(this.noises[2].gain,p.impact*.94,.013)
+    set(this.noises[1].gain,p.skid*(p.quiet?.075:.16));
+    set(this.noises[1].freq,1760+heat*680+sin(t*22)*122*heat);
+    set(this.noises[2].gain,p.impact*.94,.013);
+    set(this.noises[3].freq,4100+1300*sin(t*31));
+    set(this.noises[3].gain,heat*(.13+.07*sin(t*43)+.048*sin(t*69)),.009)
   }
 }
 
@@ -3510,7 +3871,10 @@ function newShow(){
 }
 newShow();
 let traffic=new Traffic(car.z,festivalOn),world;
-if(paradeCourse){
+if(driftTrial){
+  document.title='火花ドリフト ｜ SKYLINE DRIVE';
+  el('driftCourse').href='./';el('driftCourse').textContent='湾岸高速へ ↗';
+}else if(paradeCourse){
   el('festivalCourse').href='./';el('festivalCourse').textContent='湾岸高速へ戻る ↗';
   document.title='星浜花火祭 ｜ SKYLINE DRIVE';
 }
@@ -3519,7 +3883,7 @@ if(network){
   el('edit').href='./editor.html'+(courseHash==='#spiral'?'#spiral':Routes.encode(network.data,network.first));
   el('edit').textContent='立体マップを編集 ↗';
   el('code').textContent='3D';
-  el('mapTitle').textContent=paradeCourse?'星浜花火祭':courseHash==='#spiral'?'環状線':'試走中';
+  el('mapTitle').textContent=driftTrial?'火花ドリフト':paradeCourse?'星浜花火祭':courseHash==='#spiral'?'環状線':'試走中';
 }else if(journey.custom){
   el('edit').href='./b7.html'+Tracks.link(journey.data,journey.start);
   el('mapTitle').textContent='試走中';
@@ -3563,7 +3927,9 @@ function notify(s){
 }
 function pause(){
   if(paused)return;
-  paused=true;release();engine.update(car,true);festivalHud();menu.showModal()
+  paused=true;release();engine.update(car,true);festivalHud();
+  el('bestDrift').textContent=car.corner.best>=1?'最長ドリフト　'+floor(car.corner.best)+' m':'';
+  menu.showModal()
 }
 function togglePause(){if(paused)menu.close();else pause()}
 menu.addEventListener('close',()=>{
@@ -3611,6 +3977,16 @@ function curveSwitch(){
   switchOption('curve',car.curveAssist,true);
   if(!paused)notify('カーブ減速 '+(car.curveAssist?'ON':'OFF'));
 }
+// The practice link opts in for this run only. Opening it does not
+// change the saved controls on the expressway or the editor's trial roads.
+car.guide=driftTrial||preference('guide',true);
+switchOption('guide',car.guide,false);
+function guideSwitch(){
+  car.guide=!car.guide;car.sampleZ=-1e6;
+  switchOption('guide',car.guide,true);
+  if(!paused)notify('カーブ補正 '+(car.guide?'ON':'OFF'))
+}
+el('guide').onclick=guideSwitch;
 car.curveAssist=preference('curve',!!network);
 let reliefOn=preference('relief',true);
 switchOption('curve',car.curveAssist,false);switchOption('relief',reliefOn,false);
@@ -3636,7 +4012,7 @@ function festivalHud(){
 }
 function setFestivalOptions(save=false){
   switchOption('festival',festivalOn,save);switchOption('quiet',quiet,save);
-  el('howTo').hidden=!festivalOn;el('quiet').disabled=!festivalOn;
+  el('howTo').hidden=!festivalOn;car.quiet=quiet;
   festivalHud()
 }
 setFestivalOptions();
@@ -3656,7 +4032,7 @@ function bloomBoost(){
   if(car.reverse||car.u<=1||car.autoBrake>0)notify('前進中、減速していないときに使えます');
   else if(!down('gas')&&!down('bloom')&&!padConnected)notify('アクセル ＋ Shift')
 }
-const actions={ShiftLeft:bloomBoost,ShiftRight:bloomBoost,KeyH:curveSwitch,KeyC:changeView,KeyE:shiftDirection,KeyR:()=>reset(),KeyM:toggleAudio,KeyF:fullscreen};
+const actions={ShiftLeft:bloomBoost,ShiftRight:bloomBoost,KeyH:curveSwitch,KeyG:guideSwitch,KeyC:changeView,KeyE:shiftDirection,KeyR:()=>reset(),KeyM:toggleAudio,KeyF:fullscreen};
 el('camera').onclick=changeView;el('audio').onclick=toggleAudio;
 el('pause').onclick=pause;el('gear').onclick=shiftDirection;el('full').onclick=fullscreen;
 el('recover').onclick=()=>reset();el('restart').onclick=()=>reset(true);
@@ -3725,20 +4101,38 @@ function sampleInput(){
 }
 let padConnected=false,padTrigger=false;
 window.addEventListener('gamepadconnected',()=>{padConnected=true;notify('ゲームパッド　左スティック・RT・LT')});
+function cornerHud(){
+  const bend=car.corner,display=el('cornerHud'),boost=bend.exit>0;
+  const practice=driftTrial&&car.guide&&!car.reverse&&car.distance<765;
+  const exitSoon=practice&&!boost&&(car.nav.id===2&&network.edges[2].len-car.nav.s<20||bend.pending>0);
+  const prompt=practice&&started&&car.distance<66&&!bend.phase;
+  display.hidden=!(boost||bend.phase||prompt||exitSoon);
+  if(display.hidden)return;
+  const label=boost?'出口加速':prompt?'右を長押し':exitSoon?'右を離す':'DRIFT';
+  const value=boost?bend.exit.toFixed(1)+' s':prompt?'→':floor(bend.pending?bend.best:bend.distance)+' m';
+  if(el('cornerLabel').textContent!==label)el('cornerLabel').textContent=label;
+  if(el('cornerValue').textContent!==value)el('cornerValue').textContent=value;
+  display.setAttribute('data-mode',boost?'boost':prompt?'start':'slide');
+  display.setAttribute('data-side',bend.side<0?'left':'right');
+}
 function draw(dt){
   world.relief=reliefOn;
   world.render(car,traffic,worldCanvas.width,worldCanvas.height,timer,dt,camera);
   drawHud(hud,w,h,{car,traffic,camera,cam:world.currentCamera,time:timer,mobile,started,paused});
-  festivalHud();
-  const place=paradeCourse&&car.nav.id===0?'花火通り':network?levelInfo(car):districts[zoneIndex(car.z)][2];
+  festivalHud();cornerHud();
+  const place=driftTrial&&car.distance<712?'右カーブ 180°':paradeCourse&&car.nav.id===0?'花火通り':network?levelInfo(car):districts[zoneIndex(car.z)][2];
   if(el('district').textContent!==place)el('district').textContent=place;
   el('gear').hidden=car.speed>.05;
-  el('start').hidden=started||abs(car.steer)>.0001;
-  const hint=car.reverse?'アクセルで後退':paradeCourse&&festivalOn?'アクセルを押し続けて打ち上げ':mobile?'アクセルを押して発進':'アクセルで発進';
+  el('start').hidden=started||!driftTrial&&abs(car.steer)>.0001;
+  const hint=car.reverse?'アクセルで後退':driftTrial?
+    (car.guide?(mobile?'アクセル＋右を長押し':'＋ 右キーを長押し'):'手動操舵')+'　140 km/h で進入':paradeCourse&&festivalOn?'アクセルを押し続けて打ち上げ':mobile?'アクセルを押して発進':'アクセルで発進';
   if(el('hintText').textContent!==hint)el('hintText').textContent=hint;
 }
 function advance(dt,input){
-  if(input.gas>.001)started=true;
+  if(!started&&input.gas>.001){
+    if(driftTrial&&!input.brake)car.rollingStart();
+    started=true
+  }
   // Fixed physics step decouples steering and braking from display refresh.
   remain+=dt;
   while(remain>=STEP){
@@ -3760,10 +4154,11 @@ function frame(now){
     cursor=end;
   }
   advance(changes.length?(now-cursor)*.001:dt,input);changes.length=0;
-  if(started&&elapsed>.001&&elapsed<.6){
+  if(started&&elapsed>.001&&elapsed<1.5){
     frameTime=mix(frameTime,min(150,elapsed*1000),.09);
     if(timer-lastQualityChange>(frameTime>50?.9:3)){
-      const next=frameTime>25?max(.58,quality-(frameTime>50?.22:.13)):frameTime<17.8?min(1,quality+.07):quality;
+      const floorSize=frameTime>85?.43:min(quality,.58);
+      const next=frameTime>25?max(floorSize,quality-(frameTime>50?.22:.13)):frameTime<17.8?min(1,quality+.07):quality;
       if(next!==quality){lastQualityChange=timer;quality=next;sizeScene()}
     }
   }

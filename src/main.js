@@ -11,7 +11,10 @@ function newShow(){
 }
 newShow();
 let traffic=new Traffic(car.z,festivalOn),world;
-if(paradeCourse){
+if(driftTrial){
+  document.title='火花ドリフト ｜ SKYLINE DRIVE';
+  el('driftCourse').href='./';el('driftCourse').textContent='湾岸高速へ ↗';
+}else if(paradeCourse){
   el('festivalCourse').href='./';el('festivalCourse').textContent='湾岸高速へ戻る ↗';
   document.title='星浜花火祭 ｜ SKYLINE DRIVE';
 }
@@ -20,7 +23,7 @@ if(network){
   el('edit').href='./editor.html'+(courseHash==='#spiral'?'#spiral':Routes.encode(network.data,network.first));
   el('edit').textContent='立体マップを編集 ↗';
   el('code').textContent='3D';
-  el('mapTitle').textContent=paradeCourse?'星浜花火祭':courseHash==='#spiral'?'環状線':'試走中';
+  el('mapTitle').textContent=driftTrial?'火花ドリフト':paradeCourse?'星浜花火祭':courseHash==='#spiral'?'環状線':'試走中';
 }else if(journey.custom){
   el('edit').href='./b7.html'+Tracks.link(journey.data,journey.start);
   el('mapTitle').textContent='試走中';
@@ -64,7 +67,9 @@ function notify(s){
 }
 function pause(){
   if(paused)return;
-  paused=true;release();engine.update(car,true);festivalHud();menu.showModal()
+  paused=true;release();engine.update(car,true);festivalHud();
+  el('bestDrift').textContent=car.corner.best>=1?'最長ドリフト　'+floor(car.corner.best)+' m':'';
+  menu.showModal()
 }
 function togglePause(){if(paused)menu.close();else pause()}
 menu.addEventListener('close',()=>{
@@ -112,6 +117,16 @@ function curveSwitch(){
   switchOption('curve',car.curveAssist,true);
   if(!paused)notify('カーブ減速 '+(car.curveAssist?'ON':'OFF'));
 }
+// The practice link opts in for this run only. Opening it does not
+// change the saved controls on the expressway or the editor's trial roads.
+car.guide=driftTrial||preference('guide',true);
+switchOption('guide',car.guide,false);
+function guideSwitch(){
+  car.guide=!car.guide;car.sampleZ=-1e6;
+  switchOption('guide',car.guide,true);
+  if(!paused)notify('カーブ補正 '+(car.guide?'ON':'OFF'))
+}
+el('guide').onclick=guideSwitch;
 car.curveAssist=preference('curve',!!network);
 let reliefOn=preference('relief',true);
 switchOption('curve',car.curveAssist,false);switchOption('relief',reliefOn,false);
@@ -137,7 +152,7 @@ function festivalHud(){
 }
 function setFestivalOptions(save=false){
   switchOption('festival',festivalOn,save);switchOption('quiet',quiet,save);
-  el('howTo').hidden=!festivalOn;el('quiet').disabled=!festivalOn;
+  el('howTo').hidden=!festivalOn;car.quiet=quiet;
   festivalHud()
 }
 setFestivalOptions();
@@ -157,7 +172,7 @@ function bloomBoost(){
   if(car.reverse||car.u<=1||car.autoBrake>0)notify('前進中、減速していないときに使えます');
   else if(!down('gas')&&!down('bloom')&&!padConnected)notify('アクセル ＋ Shift')
 }
-const actions={ShiftLeft:bloomBoost,ShiftRight:bloomBoost,KeyH:curveSwitch,KeyC:changeView,KeyE:shiftDirection,KeyR:()=>reset(),KeyM:toggleAudio,KeyF:fullscreen};
+const actions={ShiftLeft:bloomBoost,ShiftRight:bloomBoost,KeyH:curveSwitch,KeyG:guideSwitch,KeyC:changeView,KeyE:shiftDirection,KeyR:()=>reset(),KeyM:toggleAudio,KeyF:fullscreen};
 el('camera').onclick=changeView;el('audio').onclick=toggleAudio;
 el('pause').onclick=pause;el('gear').onclick=shiftDirection;el('full').onclick=fullscreen;
 el('recover').onclick=()=>reset();el('restart').onclick=()=>reset(true);
@@ -226,20 +241,38 @@ function sampleInput(){
 }
 let padConnected=false,padTrigger=false;
 window.addEventListener('gamepadconnected',()=>{padConnected=true;notify('ゲームパッド　左スティック・RT・LT')});
+function cornerHud(){
+  const bend=car.corner,display=el('cornerHud'),boost=bend.exit>0;
+  const practice=driftTrial&&car.guide&&!car.reverse&&car.distance<765;
+  const exitSoon=practice&&!boost&&(car.nav.id===2&&network.edges[2].len-car.nav.s<20||bend.pending>0);
+  const prompt=practice&&started&&car.distance<66&&!bend.phase;
+  display.hidden=!(boost||bend.phase||prompt||exitSoon);
+  if(display.hidden)return;
+  const label=boost?'出口加速':prompt?'右を長押し':exitSoon?'右を離す':'DRIFT';
+  const value=boost?bend.exit.toFixed(1)+' s':prompt?'→':floor(bend.pending?bend.best:bend.distance)+' m';
+  if(el('cornerLabel').textContent!==label)el('cornerLabel').textContent=label;
+  if(el('cornerValue').textContent!==value)el('cornerValue').textContent=value;
+  display.setAttribute('data-mode',boost?'boost':prompt?'start':'slide');
+  display.setAttribute('data-side',bend.side<0?'left':'right');
+}
 function draw(dt){
   world.relief=reliefOn;
   world.render(car,traffic,worldCanvas.width,worldCanvas.height,timer,dt,camera);
   drawHud(hud,w,h,{car,traffic,camera,cam:world.currentCamera,time:timer,mobile,started,paused});
-  festivalHud();
-  const place=paradeCourse&&car.nav.id===0?'花火通り':network?levelInfo(car):districts[zoneIndex(car.z)][2];
+  festivalHud();cornerHud();
+  const place=driftTrial&&car.distance<712?'右カーブ 180°':paradeCourse&&car.nav.id===0?'花火通り':network?levelInfo(car):districts[zoneIndex(car.z)][2];
   if(el('district').textContent!==place)el('district').textContent=place;
   el('gear').hidden=car.speed>.05;
-  el('start').hidden=started||abs(car.steer)>.0001;
-  const hint=car.reverse?'アクセルで後退':paradeCourse&&festivalOn?'アクセルを押し続けて打ち上げ':mobile?'アクセルを押して発進':'アクセルで発進';
+  el('start').hidden=started||!driftTrial&&abs(car.steer)>.0001;
+  const hint=car.reverse?'アクセルで後退':driftTrial?
+    (car.guide?(mobile?'アクセル＋右を長押し':'＋ 右キーを長押し'):'手動操舵')+'　140 km/h で進入':paradeCourse&&festivalOn?'アクセルを押し続けて打ち上げ':mobile?'アクセルを押して発進':'アクセルで発進';
   if(el('hintText').textContent!==hint)el('hintText').textContent=hint;
 }
 function advance(dt,input){
-  if(input.gas>.001)started=true;
+  if(!started&&input.gas>.001){
+    if(driftTrial&&!input.brake)car.rollingStart();
+    started=true
+  }
   // Fixed physics step decouples steering and braking from display refresh.
   remain+=dt;
   while(remain>=STEP){
@@ -261,10 +294,11 @@ function frame(now){
     cursor=end;
   }
   advance(changes.length?(now-cursor)*.001:dt,input);changes.length=0;
-  if(started&&elapsed>.001&&elapsed<.6){
+  if(started&&elapsed>.001&&elapsed<1.5){
     frameTime=mix(frameTime,min(150,elapsed*1000),.09);
     if(timer-lastQualityChange>(frameTime>50?.9:3)){
-      const next=frameTime>25?max(.58,quality-(frameTime>50?.22:.13)):frameTime<17.8?min(1,quality+.07):quality;
+      const floorSize=frameTime>85?.43:min(quality,.58);
+      const next=frameTime>25?max(floorSize,quality-(frameTime>50?.22:.13)):frameTime<17.8?min(1,quality+.07):quality;
       if(next!==quality){lastQualityChange=timer;quality=next;sizeScene()}
     }
   }

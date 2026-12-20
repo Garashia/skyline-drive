@@ -13,7 +13,8 @@ function randomSource(seed){
 }
 const HALF=6.96, LANE=3.76, STEP=1/120;
 const courseHash=typeof location==='undefined'?'':location.hash;
-const network=courseHash==='#hanabi'?Routes.load('#spiral',hanabiMap):Routes.load(courseHash,spiralMap);
+const driftTrial=courseHash==='#drift';
+const network=driftTrial||courseHash==='#hanabi'?Routes.load('#spiral',hanabiMap):Routes.load(courseHash,spiralMap);
 const paradeCourse=!!network&&JSON.stringify(network.data)===JSON.stringify(Routes.parse(hanabiMap));
 const journey=Tracks.trip(bayMap,network?'':courseHash);
 const {road}=journey;
@@ -21,16 +22,21 @@ const districts=Tracks.districts,zoneIndex=Tracks.zone;
 const WHEELBASE=2.72, FRONT=1.24, REAR=WHEELBASE-FRONT;
 const gearRatios=[3.55,2.18,1.52,1.15,.9,.74];
 class Car {
-  constructor(){this.distance=0;this.curveAssist=false;this.reset(0)}
+  constructor(){this.distance=0;this.curveAssist=false;this.guide=false;this.reset(0)}
   reset(z,fromStart=true){
+    this.corner=new Corner();
     Object.assign(this,{x:road.x(z),z,yaw:road.dir(z),u:0,v:0,r:0,steer:0,stick:0,
       brake:0,gas:0,reverse:false,gear:0,rpm:850,shift:0,spin:0,roll:0,pitch:0,
       impact:0,skid:0,contact:0,pace:74,sampleZ:-1e6,autoBrake:0,terminal:false});
     if(network){
       const id=!fromStart&&this.nav?this.nav.id:network.first;
-      const s=!fromStart&&this.nav?this.nav.s:0;
+      const s=!fromStart&&this.nav?this.nav.s:driftTrial?network.edges[id].len-23:0;
       this.place(id,s)
     }
+  }
+  rollingStart(){
+    if(!driftTrial||this.reverse||this.speed>.01)return;
+    this.steer=this.stick=0;this.u=140/3.6;this.gear=3;this.rpm=4750;this.gas=1
   }
   place(id,station){
     this.nav=Routes.at(network.edges[id],station);
@@ -44,7 +50,7 @@ class Car {
   }
   bump(delta){this.impact=max(this.impact,clamp(delta/9,.08,1));this.contact=.38}
   update(dt,input){
-    const speed=abs(this.u),sgn=this.reverse?-1:1;
+    const corner=this.corner,speed=corner.active?this.speed:abs(this.u),sgn=this.reverse?-1:1;
     this.impact*=exp(-dt*8);this.contact=max(0,this.contact-dt);
     // A key sets steering demand. Rack travel takes time even at rest.
     const target=clamp(input.turn,-1,1);
@@ -59,19 +65,21 @@ class Car {
     const wheelAngle=atan(WHEELBASE*8.25/(speed*speed+34.2));
     const slipAllowance=.0245*smooth(8,36.5,speed);
     const cut=wheelAngle+slipAllowance;
-    this.steer=approach(this.steer,cut*demand,(opposing||!target?3.2:1.9)*dt);
+    const rack=corner.prepare(this,dt,input,demand,cut);
+    this.steer=approach(this.steer,rack,(opposing||!target?3.2:1.9)*dt);
     // Optional longitudinal help. It has no connection to the steering rack.
     const axis=this.nav?this.nav.a:road.dir(this.z),station=this.nav?this.distance:this.z;
     const assist=this.curveAssist&&!this.reverse&&speed>(this.nav?8:20)&&cos(this.yaw-axis)>.75;
     if(assist&&abs(station-this.sampleZ)>=1.5){
-      this.pace=this.nav?Routes.pace(network,this.nav):road.bendSpeed(this.z);
+      const lateral=this.guide?12.5:undefined;
+      this.pace=this.nav?Routes.pace(network,this.nav,lateral):road.bendSpeed(this.z,lateral);
       this.sampleZ=station;
     }
     const excess=assist?speed-this.pace:-10;
     this.autoBrake=clamp(excess*.17,0,.46);
     this.brake=approach(this.brake,max(input.brake,this.autoBrake),dt*7.5);
     // Ease drive torque near full lock, leaving front grip for the turn.
-    const reduction=this.reverse?0:.81*smooth(.36,1,abs(demand))*smooth(11,27,speed);
+    const reduction=this.reverse?0:mix(.81,.075,corner.follow)*smooth(.36,1,abs(demand))*smooth(11,27,speed);
     this.gas=approach(this.gas,input.brake?0:input.gas*(1-reduction)*(1-smooth(-2.6,0,excess)),dt*5.7);
 
     const wheelRpm=speed*60/(2*PI*.342)*3.82;
@@ -89,10 +97,13 @@ class Car {
     // the resulting acceleration, including during an assisted corner.
     const show=this.festival;
     if(show&&show.boost>0&&!this.reverse&&input.gas>.01&&!input.brake){
-      thrust+=this.gas*6.1*(1-smooth(53,68,speed))*(1-smooth(.2,.65,abs(demand)))*
+      const reserve=.5*corner.heat*(1-smooth(9,14,abs(corner.force)));
+      thrust+=this.gas*6.1*(1-smooth(53,68,speed))*max(reserve,1-smooth(.2,.65,abs(demand)))*
         (1-smooth(-4,0,excess))*(1-smooth(0,.08,this.brake))
     }
-    const drag=.14+.00039*speed*speed*(1-.61*(show?.draft||0))+.009*speed*(1-this.gas);
+    if(corner.exit>0&&!input.brake&&input.gas>.01&&!this.reverse)
+      thrust+=3.85*this.gas*smooth(0,.35,corner.exit)*(1-smooth(49,67,speed))*(1-smooth(-4,0,excess));
+    const drag=.16*corner.heat+.14+.00039*speed*speed*(1-.61*(show?.draft||0))+.009*speed*(1-this.gas);
     const slope=sgn*9.81*(this.nav?this.nav.grade*cos(this.yaw-axis):road.grade(this.z)*cos(this.yaw));
     const hold=this.gas<.01&&speed<.45;
     const accel=thrust-drag-this.brake*9.8-(hold?max(0,slope):slope);
@@ -104,7 +115,9 @@ class Car {
     // with a no-slip kinematic blend below 7 m/s to avoid division near rest.
     const kR=this.u*tan(this.steer)/WHEELBASE, kV=kR*REAR;
     let latA=this.u*kR;
-    if(next>3.5&&!this.reverse){
+    if(corner.active){
+      latA=corner.integrate(this,dt,next)
+    }else if(next>3.5&&!this.reverse){
       const mass=1490, inertia=2470, g=9.81;
       // Aero drag and gravity act close to the centre of mass. Only use
       // drive and brake force at the contact patch for weight transfer.
@@ -141,6 +154,7 @@ class Car {
     this.roll=mix(this.roll,clamp(latA*.0048,-.052,.052),1-exp(-dt*6));
     this.pitch=mix(this.pitch,clamp(longA*.004,-.04,.04),1-exp(-dt*7));
     this.resolveWall(dt);
+    corner.record(this,dt,input);
   }
   resolveWall(dt){
     if(this.nav){
@@ -151,7 +165,7 @@ class Car {
       if(over||under){
         this.x=f.x+cos(f.a)*f.d;this.z=f.z-sin(f.a)*f.d;
         if(this.speed>3)this.bump(this.speed);
-        this.u=this.v=this.r=0;this.terminal=over;
+        this.u=this.v=this.r=0;this.terminal=over;this.corner.active=false;
       }else if(f.s<lane.len-.1)this.terminal=false
     }
     const d=this.nav?this.nav.d:road.offset(this.x,this.z),side=Math.sign(d);
@@ -166,7 +180,8 @@ class Car {
       if(normal>1.3&&!this.contact)this.bump(normal);
       // Inelastic glancing impact. Only movement into the wall is removed.
       this.u*=max(0,1-dt*(.5+1.6*abs(sin(a))));
-      this.v=0;
+      this.v=0;this.corner.active=false;this.corner.phase=0;
+      this.corner.heat=this.corner.slide=this.corner.exit=this.corner.pending=0;
       if(this.speed>.01){
         const tangent=abs(a)>PI/2?angle(dir+PI):dir;
         this.yaw=angle(this.yaw+angle(tangent-this.yaw)*(1-exp(-dt*min(this.speed*2,12))));

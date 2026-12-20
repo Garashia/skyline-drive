@@ -313,13 +313,13 @@ const Tracks=(()=>{
     const x=spline(data.points.map(p=>p[0])),y=spline(data.points.map(p=>p[1]));
     const slope=z=>x(z,1),scale=z=>sqrt(1+slope(z)**2);
     const curvature=z=>x(z,2)/scale(z)**3;
-    function bendSpeed(z){
+    function bendSpeed(z,lateral=4.8){
       let limit=74,distance=0,prev=scale(z);
       for(let i=0;i<31;i++){
         const at=z+i*9,k=abs(curvature(at)),next=scale(at);
         if(i)distance+=4.5*(prev+next);
         prev=next;
-        if(k>.0007)limit=min(limit,sqrt(4.8/k+2*3.25*max(0,distance-12)));
+        if(k>.0007)limit=min(limit,sqrt(lateral/k+2*3.25*max(0,distance-12)));
       }
       return limit
     }
@@ -632,12 +632,12 @@ const Routes=(()=>{
     f.along=dx*sin(f.a)+dz*cos(f.a);
     return f
   }
-  function pace(net,f){
+  function pace(net,f,lateral=4.65){
     let speed=74;
     function visit(edge,from,offset){
       for(let s=from;s<=edge.len&&offset+s-from<=260;s+=6){
         const k=abs(at(edge,s).k);
-        if(k>.0007)speed=min(speed,sqrt(4.65/k+6.6*max(0,offset+s-from-9)))
+        if(k>.0007)speed=min(speed,sqrt(lateral/k+6.6*max(0,offset+s-from-9)))
       }
       const next=offset+edge.len-from;
       if(next<260)for(const id of net.nodes[edge.to].out)visit(net.edges[id],0,next)

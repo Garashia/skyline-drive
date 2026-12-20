@@ -191,12 +191,12 @@ const Routes=(()=>{
     f.along=dx*sin(f.a)+dz*cos(f.a);
     return f
   }
-  function pace(net,f){
+  function pace(net,f,lateral=4.65){
     let speed=74;
     function visit(edge,from,offset){
       for(let s=from;s<=edge.len&&offset+s-from<=260;s+=6){
         const k=abs(at(edge,s).k);
-        if(k>.0007)speed=min(speed,sqrt(4.65/k+6.6*max(0,offset+s-from-9)))
+        if(k>.0007)speed=min(speed,sqrt(lateral/k+6.6*max(0,offset+s-from-9)))
       }
       const next=offset+edge.len-from;
       if(next<260)for(const id of net.nodes[edge.to].out)visit(net.edges[id],0,next)

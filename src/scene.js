@@ -1,7 +1,10 @@
 function cameraPose(state,p,w,h,time,dt,camera){
     const ratio=w/h,v=p.speed,reverse=p.reverse,back=reverse?PI:0;
-    if(abs(state.lastZ-p.z)>18||abs(angle(state.look-p.yaw))>1.1)state.look=p.yaw;
-    state.look=angle(state.look+angle(p.yaw-state.look)*(1-exp(-dt*9)));
+    const bend=p.corner,slide=bend.slide,heat=p.quiet?0:bend.heat;
+    // Chase along the direction of travel, leaving the rotating body visible.
+    const bearing=p.yaw-slide*(p.quiet?1:1.18);
+    if(abs(state.lastZ-p.z)>18||abs(angle(state.look-bearing))>1.1)state.look=bearing;
+    state.look=angle(state.look+angle(bearing-state.look)*(1-exp(-dt*9)));
     state.lastZ=p.z;
     const cy=p.nav?.y??road.y(p.z),dir=p.nav?.a??0,tilt=p.nav?.grade??road.grade(p.z);
     const grade=atan(tilt*cos(p.yaw-dir));
@@ -9,15 +12,15 @@ function cameraPose(state,p,w,h,time,dt,camera){
     let jolt=p.impact*.055*sin(time*69);
     let cam={x:p.x,y:cy,z:p.z,f:1.97,pitch:0,yaw:p.yaw+back};
     if(camera===0){
-      const narrow=smooth(.1,1.36,ratio), reach=mix(8.25,6.92,narrow)+min(.72,v*.011);
+      const narrow=smooth(.1,1.36,ratio), reach=mix(8.25,6.92,narrow)+min(.72,v*.011)+.50*heat;
       const look=state.look+back;
       cam.x=p.x-sin(look)*reach;cam.z=p.z-cos(look)*reach;
       if(p.nav){
         const d=(cam.x-p.nav.x)*cos(dir)-(cam.z-p.nav.z)*sin(dir),shift=clamp(d,-6.75,6.75)-d;
         cam.x+=cos(dir)*shift;cam.z-=sin(dir)*shift;
       }else cam.x=road.at(cam.z,clamp(road.offset(cam.x,cam.z),-6.75,6.75));
-      cam.y=ground(cam.x,cam.z)+mix(2.69,2.14,narrow)+min(v,52)*.003+jolt;
-      cam.yaw=atan2(p.x-cam.x,p.z-cam.z)+angle(p.yaw-state.look)*.39;
+      cam.y=ground(cam.x,cam.z)+mix(2.69,2.14,narrow)+min(v,52)*.003+jolt+.10*heat;
+      cam.yaw=atan2(p.x-cam.x,p.z-cam.z)+angle(bearing-state.look)*.39+slide*mix(.085,.22,narrow);
       cam.pitch=(reverse?-grade:grade)-mix(.068,.115,narrow)+.14*p.pitch;
       cam.f=mix(1.32,1.97,narrow)-.19*smooth(0,58,v);
     }else{
@@ -30,6 +33,11 @@ function cameraPose(state,p,w,h,time,dt,camera){
     // Let the driver see the bend opening up. Pan with the measured yaw
     // rate, without changing either the physics or the path of the vehicle.
     if(!reverse)cam.yaw+=clamp(p.r*(camera===0?.095:.17),-.054,.054)*smooth(7,22,v);
+    if(camera!==0)cam.yaw-=slide*.86;
+    if(!p.quiet){
+      cam.f*=1-.072*heat-.075*smooth(.06,.67,bend.exit);
+      cam.pitch+=.012*heat
+    }
     if(p.nav)cam.surface={dir,grade:tilt,y:ground(cam.x,cam.z),
       offset:(cam.x-p.nav.x)*cos(dir)-(cam.z-p.nav.z)*sin(dir)};
     const show=p.festival;

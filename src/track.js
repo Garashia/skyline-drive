@@ -71,13 +71,13 @@ const Tracks=(()=>{
     const x=spline(data.points.map(p=>p[0])),y=spline(data.points.map(p=>p[1]));
     const slope=z=>x(z,1),scale=z=>sqrt(1+slope(z)**2);
     const curvature=z=>x(z,2)/scale(z)**3;
-    function bendSpeed(z){
+    function bendSpeed(z,lateral=4.8){
       let limit=74,distance=0,prev=scale(z);
       for(let i=0;i<31;i++){
         const at=z+i*9,k=abs(curvature(at)),next=scale(at);
         if(i)distance+=4.5*(prev+next);
         prev=next;
-        if(k>.0007)limit=min(limit,sqrt(4.8/k+2*3.25*max(0,distance-12)));
+        if(k>.0007)limit=min(limit,sqrt(lateral/k+2*3.25*max(0,distance-12)));
       }
       return limit
     }

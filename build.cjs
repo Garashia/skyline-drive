@@ -17,6 +17,6 @@ function build(dest,template,style,sources){
   const html=read(template).replace('/*STYLE*/',()=>style.split(' ').map(read).join('\n')).replace('/*GAME*/',()=>code);
   fs.writeFileSync(path.join(__dirname,dest),html+'\n');
 }
-build('index.html','shell.html','style.css',['vehicle','festival','materials','shaders','graphics','city','car','scene','hud','canvas','network-view','fireworks','sound','main']);
+build('index.html','shell.html','style.css',['corner','vehicle','festival','materials','shaders','graphics','city','car','scene','hud','canvas','network-view','fireworks','sparks','sound','main']);
 build('b7.html','editor.html','editor.css',['draft','plan','editor']);
 build('editor.html','studio.html','editor.css studio.css',['route-draft','plan','studio-draw','studio']);

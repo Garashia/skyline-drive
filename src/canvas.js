@@ -109,9 +109,30 @@ function citySky(c,cam,w,h,f,art){
 }
 function paintHero(c,p,x,y,size,time){
   c.save();c.translate(x,y);c.scale(size,size);
+  // Place the bumper behind the centre of mass. Reveal the outer flank
+  // of the fastback as the rear swings away from the line of travel.
+  const slide=sin(p.corner.slide),stretch=abs(slide);
+  c.translate(-345*slide,26*stretch);
   bloom(c,0,-10,329,78,'#040512');
   bloom(c,0,-7,239,36,'#030611');
   const rev=p.reverse;
+  if(stretch>.012){
+    c.save();c.scale(Math.sign(slide),1);
+    const nose=188+428*stretch;
+    polygon(c,[[143,-4],[nose,-85],[nose+2,-143],[113,-109]],'#111022');
+    polygon(c,[[153,-14],[nose,-100],[nose+1,-145],[92,-194],[141,-111]],
+      ramp(c,157,-132,nose,-78,['#8990b1','#aebedf','#595a79']));
+    polygon(c,[[168,-100],[nose-19,-142],[126,-191],[105,-179]],'#17233a');
+    line(c,117,-184,nose-19,-142,'#e8dfee',5);
+    line(c,175,-102,nose-19,-142,'#494e76',5);
+    line(c,165,-67,nose,-124,'#f3e9ff',3);
+    for(let v of [.24,.88]){
+      const x=mix(166,nose,v),y=-28-86*v;
+      c.beginPath();c.ellipse(x,y,9+stretch*27,35-v*8,0,0,PI*2);c.fillStyle='#0b1021';c.fill();
+      c.beginPath();c.ellipse(x+3,y,3+stretch*17,21-v*5,0,0,PI*2);c.fillStyle='#575878';c.fill()
+    }
+    c.restore()
+  }
   for(let s of [-1,1]){
     bloom(c,s*128,15,133,48+43*p.brake,rev?'#88caff':'#a91327');
     bloom(c,s*131,18,114,22+54*p.brake,rev?'#99daff':'#e91a2c');

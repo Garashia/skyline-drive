@@ -21,7 +21,7 @@ class Engine {
         const noise=this.noise=ctx.createBuffer(1,2*ctx.sampleRate,ctx.sampleRate);
         const data=noise.getChannelData(0);const rnd=randomSource(9981);
         for(let i=0;i<data.length;i++)data[i]=rnd()*2-1;
-        this.noises=[640,1940,124].map(f=>{
+        this.noises=[640,1940,124,4900].map(f=>{
           const node=ctx.createBufferSource();node.buffer=noise;node.loop=true;
           return layer(node,f,'bandpass')
         });
@@ -66,6 +66,8 @@ class Engine {
       play(0,.83,123,36,.89*value);play(.016,1.03,1200,89,.93*value,true);
       play(.1,.87,note*2,note*1.98,.09);
       for(let k=0;k<5;k++)play(.125+k*.098+.027*sin(k*5),.102,6300,1090,.36-.035*k,true)
+    }else if(name==='exit'){
+      play(0,.36,83,275,.24);play(.03,.61,590,5700,.56,true)
     }else if(name==='boost'){
       play(0,1.12,72,377,.31);play(0,1.57,320,4600,.56,true)
     }
@@ -91,8 +93,15 @@ class Engine {
       set(freq,90+hz*2+g*470);set(gain,(.042+g*.115)*[1,.73,1.12][j]);
     });
     const s=clamp(p.speed/54,0,1);
-    const wind=(show?.air||0)+(show?.draft||0)*.46;
+    const heat=p.corner.heat*(p.quiet?.27:1),exit=p.corner.exit;
+    if(exit>0&&!this.exiting)this.effect({name:'exit'},p.quiet);
+    this.exiting=exit>0;
+    const wind=(show?.air||0)+(show?.draft||0)*.46+heat*.32+exit*.4;
     set(this.noises[0].gain,s*.28+wind*.23);set(this.noises[0].freq,220+s*790+wind*1490);
-    set(this.noises[1].gain,p.skid*.16);set(this.noises[2].gain,p.impact*.94,.013)
+    set(this.noises[1].gain,p.skid*(p.quiet?.075:.16));
+    set(this.noises[1].freq,1760+heat*680+sin(t*22)*122*heat);
+    set(this.noises[2].gain,p.impact*.94,.013);
+    set(this.noises[3].freq,4100+1300*sin(t*31));
+    set(this.noises[3].gain,heat*(.13+.07*sin(t*43)+.048*sin(t*69)),.009)
   }
 }
