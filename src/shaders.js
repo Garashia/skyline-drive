@@ -10,6 +10,7 @@ precision highp float;
 in vec2 screen;
 uniform vec4 view; // aspect, focal scale, yaw, pitch
 uniform sampler2D noiseMap;
+uniform vec4 festival; // indigo sky and reflected display colour
 out vec4 outputColor;
 float n(vec2 p){return texture(noiseMap,p/512.).r;}
 float hash(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));}
@@ -32,9 +33,19 @@ void main(){
   col+=vec3(1.,.58,.15)*.51*exp(-8.*s);
   col+=vec3(.58,.46,.17)*.5*exp(-26.*abs(s-.046));
   col=mix(col,vec3(1.,.995,.84),1.-smoothstep(.044,.0455,s));
+  if(festival.x>.5){
+    col=mix(vec3(.875,.396,.46),vec3(.27,.184,.462),smoothstep(.008,.132,h));
+    col=mix(col,vec3(.047,.098,.247),smoothstep(.096,.293,h));
+    col=mix(col,vec3(.017,.037,.116),smoothstep(.27,.59,h));
+    col+=vec3(.16,.071,.211)*clouds;
+    vec2 moon=vec2(u+.191,h-.253);
+    col+=vec3(.20,.29,.49)*exp(-13.*length(moon));
+    col+=vec3(.8,.94,.89)*(1.-smoothstep(.035,.036,length(moon)))*
+      smoothstep(.034,.036,length(moon-vec2(.016,.012)));
+  }
   vec2 sp=vec2(u,h)*145.;
   float star=hash(floor(sp));
-  col+=vec3(.78,.84,1.)*step(.973,star)*(1.-smoothstep(.0,.17,length(fract(sp)-.5)))*smoothstep(.155,.48,h);
+  col+=vec3(.78,.84,1.)*step(.973,star)*(1.-smoothstep(.0,.17,length(fract(sp)-.5)))*smoothstep(.155-.09*festival.x,.48-.25*festival.x,h);
   float m=.019+.025*sin(11.*u)+.029*n(vec2(u*36.,20.))+.01*n(vec2(u*200.,40.));
   col=mix(col,vec3(.585,.4,.60),.44*(1.-smoothstep(m,m+.004,h)));
   col=mix(col,vec3(.30,.23,.46),.58*(1.-smoothstep(m*.58,m*.58+.003,h)));
@@ -84,6 +95,7 @@ flat in int mat;
 uniform vec3 eye;
 uniform vec4 driver;
 uniform sampler2D noiseMap;
+uniform vec4 festival; // indigo sky and reflected display colour
 uniform sampler2D atlas;
 uniform sampler2D windows;
 uniform highp sampler2D pavementMap;
@@ -176,6 +188,7 @@ void main(){
   fog=1.-exp(-.00205*dist)*(1.-fog);
   vec3 haze=mix(vec3(.54,.425,.58),vec3(.99,.668,.565),smoothstep(60.,710.,dist));
   haze=mix(haze,vec3(.22,.18,.43),smoothstep(.13,.49,ray.y/dist)*.56);
+  if(festival.x>.5)haze=mix(vec3(.23,.215,.435),vec3(.76,.341,.507),smoothstep(60.,770.,dist));
   if(mat==1){ // Pigmented asphalt with aggregate, cracks and tire-polished bands.
     float x=uv.x,z=uv.y;
     vec3 incident=ray/dist;
@@ -208,7 +221,7 @@ void main(){
     float scatter=exp(-35.*sqr(R.x-.112)-4.*sqr(R.y-.18))*smoothstep(.08,.85,R.z);
     float hot=pow(sat(dot(R,lit)),47.);
     float micro=mix(.48,1.23,sheen)*(.63+.65*grain)*asphalt.ao;
-    c+=(vec3(.95,.49,.263)*(.31*scatter+.60*hot)*micro
+    c+=(mix(vec3(.95,.49,.263),vec3(.35,.46,.96),festival.x)*(.31*scatter+.60*hot)*micro
        +vec3(.215,.258,.342)*(.31+sheen*.38))*(.19+.81*fresnel);
     c*=.67+.33*smoothstep(.02,.78,edge);
     // Streetlight pools anchored to the actual poles, plus broken highlights
@@ -242,6 +255,9 @@ void main(){
     c+=vec3(1.,.018,.042)*red*(.19+.58*driver.w)*micro;
     float head=exp(-sqr((lx-1.35)/3.)-sqr((lz-9.)/11.))*smoothstep(1.,4.,lz);
     c+=head*vec3(.104,.126,.143)*(.51+.52*micro);
+    // A travelling light pool from the display, broken up by the wet grain.
+    float ribbon=exp(-.024*lx*lx-.003*sqr(lz-10.))*smoothstep(1.,7.,lz);
+    c+=festival.yzw*ribbon*micro*(.17+.45*grain);
     fog*=.68;
   }else if(mat==2){ // Recessed window cells, mullions and reflected sky
     vec2 grid=uv*64.;

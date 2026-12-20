@@ -89,11 +89,19 @@ function horizonArt(){
 }
 function citySky(c,cam,w,h,f,art){
   const y=h*.5+f*tan(cam.pitch),a=angle(cam.yaw);
-  c.fillStyle=ramp(c,0,y-.55*f,0,y+f*.07,['#0c1636','#252962','#63538d','#d36b92','#ff987e','#ffd39b']);
+  c.fillStyle=ramp(c,0,y-.55*f,0,y+f*.07,paradeCourse?['#050c23','#0e1a43','#1a2360','#46306c','#8f4677','#ed7b81']:['#0c1636','#252962','#63538d','#d36b92','#ff987e','#ffd39b']);
   c.fillRect(0,0,w,h);
   const x=w*.5+f*angle(.319-a),sy=y-f*.178;
+  if(paradeCourse){
+    const X=w*.5+f*angle(-.191-a),Y=y-f*.258;
+    bloom(c,X,Y,.16*f,.16*f,'#78baff');
+    c.save();c.translate(X,Y);c.scale(f,f);
+    c.beginPath();c.arc(0,0,.035,.43,-1.66);c.arc(.016,-.012,.035,-2.71,1.48,true);
+    c.fillStyle='#cef4ff';c.fill();c.restore()
+  }else{
   bloom(c,x,sy,.44*f,.31*f,'#ffae50');bloom(c,x,sy,.105*f,.105*f,'#ffef85');
-  circle(c,x,sy,f*.045,'#fffdd5');
+  circle(c,x,sy,f*.045,'#fffdd5')
+  }
   const q=f/1050,l=2400*q;
   for(let dx=mod((-a-.5)*f,l)-l;dx<w;dx+=l)c.drawImage(art,dx,y-600*q,l,720*q);
   c.fillStyle=ramp(c,0,y,0,h,['#554373','#242345','#292942']);c.fillRect(0,y+110*q,w,h);
@@ -260,9 +268,9 @@ class SoftwareRoad{
         const lamp=clamp(1-joint*.072,0,1)*shine/(1+lampX*lampX*.56);
         const rim=clamp(laneX-5.71,0,1);
         const l=shade+seam+min(20,depth*1.6)+lamp*22;
-        data[offset]=33+l+reflection*106;
+        data[offset]=33+l+reflection*(paradeCourse?31:106);
         data[offset+1]=40+l+reflection*70+lamp*8+rim*14;
-        data[offset+2]=55+l+reflection*60+lamp*15+rim*24;
+        data[offset+2]=55+l+reflection*(paradeCourse?129:60)+lamp*15+rim*24;
         data[offset+3]=min(255,(57-depth)*9)
       }
     }
@@ -467,6 +475,7 @@ class CanvasWorld{
       const [x,y,q,d]=project(t.x,road.y(t.z),t.z);
       if(d>1&&d<400)objects.push({d,show:()=>paintTraffic(c,t,x,y,q,sign<0)})
     }
+    if(p.festival)queueFlyingCars(objects,p.festival,c,project);
     objects.sort((a,b)=>b.d-a.d);
     for(const o of objects){c.globalAlpha=clamp(1-(o.d-65)/480,.15,1);o.show()}
     c.globalAlpha=1;

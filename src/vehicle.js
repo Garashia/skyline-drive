@@ -13,7 +13,8 @@ function randomSource(seed){
 }
 const HALF=6.96, LANE=3.76, STEP=1/120;
 const courseHash=typeof location==='undefined'?'':location.hash;
-const network=Routes.load(courseHash,spiralMap);
+const network=courseHash==='#hanabi'?Routes.load('#spiral',hanabiMap):Routes.load(courseHash,spiralMap);
+const paradeCourse=!!network&&JSON.stringify(network.data)===JSON.stringify(Routes.parse(hanabiMap));
 const journey=Tracks.trip(bayMap,network?'':courseHash);
 const {road}=journey;
 const districts=Tracks.districts,zoneIndex=Tracks.zone;
@@ -82,9 +83,16 @@ class Car {
     }
     this.rpm=mix(this.rpm,max(850+this.gas*850,wheelRpm*gearRatios[this.gear]),1-exp(-dt*14));
     const torque=1-.18*((this.rpm-4450)/3450)**2;
-    const thrust=this.gas*(this.shift?.22:1)*(this.reverse?3.5:6.85*gearRatios[this.gear]/3.55)*
+    let thrust=this.gas*(this.shift?.22:1)*(this.reverse?3.5:6.85*gearRatios[this.gear]/3.55)*
       torque*(1-smooth(this.reverse?10:68,this.reverse?12:72,speed));
-    const drag=.14+.00039*speed*speed+.009*speed*(1-this.gas);
+    // Both effects are longitudinal. Tyre load and slip still respond to
+    // the resulting acceleration, including during an assisted corner.
+    const show=this.festival;
+    if(show&&show.boost>0&&!this.reverse&&input.gas>.01&&!input.brake){
+      thrust+=this.gas*6.1*(1-smooth(53,68,speed))*(1-smooth(.2,.65,abs(demand)))*
+        (1-smooth(-4,0,excess))*(1-smooth(0,.08,this.brake))
+    }
+    const drag=.14+.00039*speed*speed*(1-.61*(show?.draft||0))+.009*speed*(1-this.gas);
     const slope=sgn*9.81*(this.nav?this.nav.grade*cos(this.yaw-axis):road.grade(this.z)*cos(this.yaw));
     const hold=this.gas<.01&&speed<.45;
     const accel=thrust-drag-this.brake*9.8-(hold?max(0,slope):slope);
@@ -169,14 +177,22 @@ class Car {
 }
 const paintList=['#ff744b','#77afce','#eae5d9','#574f81','#9ea6c0','#e8c25e','#326984','#9c4059'];
 class Traffic {
-  constructor(z=0){
-    this.cars=[];this.rnd=randomSource(261);
+  constructor(z=0,parade=false){
+    this.cars=[];this.pending=[];this.rnd=randomSource(261);
     if(network){
       for(const e of network.edges){
         for(let s=80;s<e.len-30&&this.cars.length<32;s+=240){
           const id=this.cars.length;
           const c={lane:id%3-1,id:e.id,s,speed:16+this.rnd()*4,base:17+this.rnd()*4,
             type:id%4,paint:paintList[id%paintList.length],brake:false,route:id};
+          this.graphPlace(c);this.cars.push(c)
+        }
+      }
+      if(parade&&paradeCourse&&network.first===0){
+        // The first three cars can all be reached from a standing start.
+        this.cars=this.cars.filter(c=>c.id!==0||c.lane!==0);
+        for(const [s,speed,type] of [[20,10,0],[103,15,2],[205,19,1],[484,21,3],[760,24,0],[1040,18,2]]){
+          const c={lane:0,id:0,s,speed,base:speed,type,paint:paintList[(type*2+3)%paintList.length],brake:false,route:type};
           this.graphPlace(c);this.cars.push(c)
         }
       }
@@ -189,6 +205,40 @@ class Traffic {
         const c={lane,z:t,base:18+i*4+this.rnd()*3,paint:paintList[mod(k+i*2+2,8)],type:mod(i+2*k,4),brake:false};
         c.speed=c.base;this.place(c);this.cars.push(c);
       }
+    }
+    if(parade&&!journey.custom&&z===0){
+      const lead=this.cars.find(c=>c.lane===-1&&c.z===26);
+      lead.base=lead.speed=8.8
+    }
+  }
+  // Detach the airborne car from the collision group immediately. Retain
+  // only a spawn ticket so it can't be struck again or block its old lane.
+  launch(c,p,forward,lateral,closing,sideways){
+    if(!p.festival||p.reverse||p.u<1.4||forward<-.25)return false;
+    if(closing<=.05&&sideways*Math.sign(lateral)<=.16)return false;
+    p.festival.launch(p,c,lateral,max(closing,abs(sideways)));
+    c.gone=true;
+    this.pending.push({c,delay:4.5});
+    return true
+  }
+  respawn(dt,p){
+    for(let i=this.pending.length-1;i>=0;i--){
+      const ticket=this.pending[i],c=ticket.c;
+      ticket.delay-=dt;
+      if(ticket.delay>0)continue;
+      if(network){
+        c.s=min(12,network.edges[c.id].len*.2);this.graphPlace(c);
+        if(hypot(c.x-p.x,c.z-p.z)<54||this.cars.some(t=>abs(t.y-c.y)<3&&hypot(t.x-c.x,t.z-c.z)<18)){
+          ticket.delay=.7;continue
+        }
+      }else{
+        c.z=p.z+990;
+        while(c.z>p.z+470&&this.cars.some(t=>t.lane===c.lane&&abs(t.z-c.z)<45))c.z-=47;
+        if(c.z<=p.z+470){ticket.delay=1;continue}
+        this.place(c)
+      }
+      c.speed=c.base;c.gone=false;c.brake=false;
+      this.cars.push(c);this.pending.splice(i,1)
     }
   }
   place(c){c.x=road.at(c.z,LANE*c.lane);c.yaw=road.dir(c.z)}
@@ -203,7 +253,7 @@ class Traffic {
       let target=outs.length?c.base:min(c.base,max(0,(e.len-c.s-6)*.55));
       if(c.id===p.nav.id&&abs(c.lane*LANE-p.nav.d)<2&&p.nav.s>c.s)
         target=min(target,max(0,(p.nav.s-c.s-6)*.7+max(0,p.u)*.6));
-      for(const other of this.cars)if(other.id===c.id&&other.lane===c.lane&&other.s>c.s)
+      for(const other of this.cars)if(!other.gone&&other.id===c.id&&other.lane===c.lane&&other.s>c.s)
         target=min(target,max(0,(other.s-c.s-7)*.64+other.speed*.6));
       c.brake=target<c.speed-1;
       c.speed=approach(c.speed,target,dt*(c.brake?8:2.5));c.s+=c.speed*dt;
@@ -212,6 +262,8 @@ class Traffic {
       if(abs(c.y-p.nav.y)>2.5||hypot(p.x-c.x,p.z-c.z)>5.1)continue;
       const dx=c.x-p.x,dz=c.z-p.z,along=dx*sin(c.yaw)+dz*cos(c.yaw);
       if(abs(along)>4.32||abs(dx*cos(c.yaw)-dz*sin(c.yaw))>=1.88)continue;
+      const rel=p.yaw-c.yaw;
+      if(this.launch(c,p,along,dx*cos(c.yaw)-dz*sin(c.yaw),p.u*cos(rel)-p.v*sin(rel)-c.speed,p.u*sin(rel)+p.v*cos(rel)))continue;
       if(along>=0&&p.u>c.speed){
         if(!p.contact)p.bump(p.u-c.speed);
         p.u=c.speed*.93;p.v*=.45;
@@ -223,7 +275,12 @@ class Traffic {
     }
   }
   update(dt,p){
-    if(network){this.graphDrive(dt,p);return}
+    if(this.pending.length)this.respawn(dt,p);
+    if(network)this.graphDrive(dt,p);
+    else this.bayDrive(dt,p);
+    if(this.pending.length&&this.cars.some(c=>c.gone))this.cars=this.cars.filter(c=>!c.gone)
+  }
+  bayDrive(dt,p){
     const lateral=road.offset(p.x,p.z), heading=angle(p.yaw-road.dir(p.z));
     const along=p.u*cos(heading)-p.v*sin(heading);
     for(const c of this.cars){
@@ -241,7 +298,7 @@ class Traffic {
       const follow=(gap,v)=>{
         if(gap>0)desired=min(desired,max(0,v+(gap-6.5-.93*c.speed)*.78));
       };
-      for(const b of this.cars)if(c!==b&&b.lane===c.lane)follow(b.z-c.z,b.speed);
+      for(const b of this.cars)if(c!==b&&!b.gone&&b.lane===c.lane)follow(b.z-c.z,b.speed);
       const across=lateral-LANE*c.lane;
       if(abs(across)<2.1)follow(p.z-c.z,along);
       c.brake=desired<c.speed-1;
@@ -252,6 +309,7 @@ class Traffic {
       const width=1.84+1.55*abs(sin(heading));
       const length=2.2+2.17*abs(cos(heading))+.94*abs(sin(heading));
       if(abs(across)>=width||abs(gap)>=length)continue;
+      if(this.launch(c,p,-gap,-across,along-c.speed,p.u*sin(heading)+p.v*cos(heading)))continue;
       if(width-abs(across)<length-abs(gap)){
         const side=across<0?-1:1;
         p.x=road.at(p.z,LANE*c.lane+side*width);

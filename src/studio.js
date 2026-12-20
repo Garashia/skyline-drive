@@ -7,6 +7,7 @@ function loadDraft(){
   let data=spiralMap,id=-1;
   try{
     if(location.hash==='#spiral')external=true;
+    else if(location.hash==='#hanabi'){data=hanabiMap;external=true}
     else if(location.hash.startsWith('#road=')){
       ({data,id}=Routes.decode(location.hash));external=true
     }else if(location.hash.startsWith('#map=')){
@@ -387,6 +388,7 @@ $('blank').onclick=()=>{
   replace(data);mark('node',1);frame('new')
 };
 $('original').onclick=()=>replace(spiralMap,true);
+$('hanabi').onclick=()=>replace(hanabiMap);
 $('bay').onclick=()=>replace(RouteDraft.convert(bayMap));
 $('open').onclick=()=>$('file').click();
 $('file').onchange=async()=>{

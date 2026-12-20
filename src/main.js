@@ -3,12 +3,24 @@ let worldCanvas=el('world');
 const hudCanvas=el('hud'),hud=hudCanvas.getContext('2d');
 const menu=el('menu'),engine=new Engine(),car=new Car();
 car.reset(journey.start);
-let traffic=new Traffic(car.z),world;
+let festivalOn=courseHash==='#hanabi'||preference('festival',true);
+let quiet=preference('quiet',matchMedia('(prefers-reduced-motion: reduce)').matches);
+function newShow(){
+  car.festival=festivalOn?new Festival():null;
+  if(car.festival)car.festival.reduced=quiet
+}
+newShow();
+let traffic=new Traffic(car.z,festivalOn),world;
+if(paradeCourse){
+  el('festivalCourse').href='./';el('festivalCourse').textContent='湾岸高速へ戻る ↗';
+  document.title='星浜花火祭 ｜ SKYLINE DRIVE';
+}
+window.addEventListener('hashchange',()=>{if(location.hash!==courseHash)location.reload()});
 if(network){
   el('edit').href='./editor.html'+(courseHash==='#spiral'?'#spiral':Routes.encode(network.data,network.first));
   el('edit').textContent='立体マップを編集 ↗';
   el('code').textContent='3D';
-  el('mapTitle').textContent=courseHash==='#spiral'?'環状線':'試走中';
+  el('mapTitle').textContent=paradeCourse?'星浜花火祭':courseHash==='#spiral'?'環状線':'試走中';
 }else if(journey.custom){
   el('edit').href='./b7.html'+Tracks.link(journey.data,journey.start);
   el('mapTitle').textContent='試走中';
@@ -18,7 +30,7 @@ if(network){
 let w=0,h=0,ratio=1,timer=0,remain=0,last=0,paused=false,camera=0,mobile=false,started=false;
 let toastTimer=0,frameTime=16.7,quality=1,lastQualityChange=-5,lastDraw=0;
 if(journey.invalid||!network&&(courseHash.startsWith('#road=')||courseHash==='#spiral'))notify('マップを読み込めません。通常コースで開始します');
-const held=new Set(),pointers=new Map(),buttons=Array.from(document.querySelectorAll('[data-drive]'));
+const held=new Set(),pointers=new Map(),swipes=new Map(),buttons=Array.from(document.querySelectorAll('[data-drive]'));
 const driveKeys={ArrowUp:'gas',KeyW:'gas',ArrowDown:'brake',KeyS:'brake',Space:'brake',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right'};
 const down=key=>[...held].some(code=>driveKeys[code]===key)||[...pointers.values()].includes(key);
 // Preserve short corrections even if both edges fall between two frames.
@@ -29,7 +41,7 @@ function recordInput(event){
   }
 }
 function release(){
-  changes.length=0;held.clear();pointers.clear();for(let b of buttons)b.classList.remove('down')
+  changes.length=0;held.clear();pointers.clear();swipes.clear();for(let b of buttons)b.classList.remove('down')
 }
 function resize(){
   w=window.innerWidth;h=window.innerHeight;
@@ -52,7 +64,7 @@ function notify(s){
 }
 function pause(){
   if(paused)return;
-  paused=true;release();engine.update(car,true);menu.showModal()
+  paused=true;release();engine.update(car,true);festivalHud();menu.showModal()
 }
 function togglePause(){if(paused)menu.close();else pause()}
 menu.addEventListener('close',()=>{
@@ -73,7 +85,7 @@ function shiftDirection(){
 }
 function reset(fromStart=false){
   release();car.reset(fromStart?journey.start:car.z,fromStart);
-  if(traffic)traffic=new Traffic(car.z);
+  newShow();if(traffic)traffic=new Traffic(car.z,festivalOn&&fromStart);
   if(fromStart){car.distance=0;timer=0;started=false}
   world.look=car.yaw;remain=0;
   el('gear').textContent='D ⇄ R';el('start').hidden=started;
@@ -107,12 +119,50 @@ el('curve').onclick=curveSwitch;
 el('relief').onclick=()=>{
   reliefOn=!reliefOn;switchOption('relief',reliefOn,true);
 };
-const actions={KeyH:curveSwitch,KeyC:changeView,KeyE:shiftDirection,KeyR:()=>reset(),KeyM:toggleAudio,KeyF:fullscreen};
+function festivalHud(){
+  const show=car.festival;
+  el('festivalHud').hidden=!show;
+  if(!show)return;
+  const txt=(id,value)=>{const t=el(id);if(t.textContent!==value)t.textContent=value};
+  const state=show.boost>0?'burning':show.ready?'ready':'filling';
+  const button=el('bloom');button.setAttribute('data-state',state);
+  for(let j=0;j<3;j++)el('spark'+j).setAttribute('data-spark',String(show.rack[j]??-1));
+  const caption=show.boost>0?show.boost.toFixed(1)+' s':show.ready?(mobile?'↑ 開花':'開花！'):'開花';
+  txt('fireLabel',caption);
+  el('burn').setAttribute('style','transform:scaleX('+(show.boost/max(.001,show.duration)).toFixed(3)+')');
+  const combo=show.chain>0&&show.combo>1?'  ×'+show.combo:'';
+  txt('sparkInfo',show.noteTime>0?show.note+combo:show.ready?(mobile?'アクセルを上にスライド':'アクセル ＋ Shift'):
+    show.draft>.23?'スリップストリーム':show.counts[0]?'花火  '+show.counts[0]+' 発':'');
+  if(paused)txt('score','打ち上げ '+show.counts[0]+' 発　開花 '+show.displays+' 回　最高 '+show.best+' 連鎖')
+}
+function setFestivalOptions(save=false){
+  switchOption('festival',festivalOn,save);switchOption('quiet',quiet,save);
+  el('howTo').hidden=!festivalOn;el('quiet').disabled=!festivalOn;
+  festivalHud()
+}
+setFestivalOptions();
+el('festival').onclick=()=>{
+  festivalOn=!festivalOn;newShow();setFestivalOptions(true);draw(0)
+};
+el('quiet').onclick=()=>{
+  quiet=!quiet;if(car.festival)car.festival.reduced=quiet;
+  setFestivalOptions(true);draw(0)
+};
+function bloomBoost(){
+  if(!car.festival)return;
+  if(!car.festival.request()){
+    if(car.festival.boost<=0)notify('開花まであと'+(3-car.festival.rack.length)+'つ');
+    return
+  }
+  if(car.reverse||car.u<=1||car.autoBrake>0)notify('前進中、減速していないときに使えます');
+  else if(!down('gas')&&!down('bloom')&&!padConnected)notify('アクセル ＋ Shift')
+}
+const actions={ShiftLeft:bloomBoost,ShiftRight:bloomBoost,KeyH:curveSwitch,KeyC:changeView,KeyE:shiftDirection,KeyR:()=>reset(),KeyM:toggleAudio,KeyF:fullscreen};
 el('camera').onclick=changeView;el('audio').onclick=toggleAudio;
 el('pause').onclick=pause;el('gear').onclick=shiftDirection;el('full').onclick=fullscreen;
 el('recover').onclick=()=>reset();el('restart').onclick=()=>reset(true);
 el('cars').onclick=()=>{
-  traffic=traffic?null:new Traffic(car.z);
+  traffic=traffic?null:new Traffic(car.z,festivalOn&&!started);
   el('cars').setAttribute('aria-pressed',String(!!traffic));
   el('cars').querySelector('b').textContent=traffic?'ON':'OFF'
 };
@@ -135,9 +185,18 @@ for(const b of buttons){
   b.addEventListener('pointerdown',e=>{
     if(paused||e.button!==0)return;
     e.preventDefault();engine.unlock();
-    b.setPointerCapture(e.pointerId);recordInput(e);pointers.set(e.pointerId,b.dataset.drive);b.classList.add('down')
+    b.setPointerCapture(e.pointerId);recordInput(e);pointers.set(e.pointerId,b.dataset.drive);b.classList.add('down');
+    if(b.dataset.drive==='gas')swipes.set(e.pointerId,e.clientY);
+    if(b.dataset.drive==='bloom')bloomBoost()
+  });
+  if(b.dataset.drive==='gas')b.addEventListener('pointermove',e=>{
+    const origin=swipes.get(e.pointerId);
+    if(origin!==undefined&&origin-e.clientY>32&&car.festival?.ready){
+      swipes.delete(e.pointerId);bloomBoost()
+    }
   });
   const lift=e=>{
+    swipes.delete(e.pointerId);
     if(pointers.has(e.pointerId)){recordInput(e);pointers.delete(e.pointerId)}
     if(!down(b.dataset.drive))b.classList.remove('down')
   };
@@ -152,28 +211,31 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)hidePage()}
 window.addEventListener('resize',resize);
 el('retry').onclick=()=>location.reload();
 function sampleInput(){
-  let gas=Number(down('gas')),brake=Number(down('brake')),turn=Number(down('right'))-Number(down('left'));
+  let gas=Number(down('gas')||down('bloom')&&(car.festival?.ready||car.festival?.boost>0)),brake=Number(down('brake')),turn=Number(down('right'))-Number(down('left'));
   if(navigator.getGamepads&&padConnected){
     const pad=navigator.getGamepads()[0];
     if(pad&&pad.mapping==='standard'){
       const a=pad.axes[0];
       if(!turn)turn=Math.sign(a)*max(0,(abs(a)-.09)/.91);
       gas=max(gas,pad.buttons[7].value);brake=max(brake,pad.buttons[6].value);
+      if(pad.buttons[0]?.pressed&&!padTrigger)bloomBoost();
+      padTrigger=!!pad.buttons[0]?.pressed;
     }
   }
   return {gas,brake,turn}
 }
-let padConnected=false;
+let padConnected=false,padTrigger=false;
 window.addEventListener('gamepadconnected',()=>{padConnected=true;notify('ゲームパッド　左スティック・RT・LT')});
 function draw(dt){
   world.relief=reliefOn;
   world.render(car,traffic,worldCanvas.width,worldCanvas.height,timer,dt,camera);
-  drawHud(hud,w,h,{car,traffic,camera,time:timer,mobile,started,paused});
-  const place=network?levelInfo(car):districts[zoneIndex(car.z)][2];
+  drawHud(hud,w,h,{car,traffic,camera,cam:world.currentCamera,time:timer,mobile,started,paused});
+  festivalHud();
+  const place=paradeCourse&&car.nav.id===0?'花火通り':network?levelInfo(car):districts[zoneIndex(car.z)][2];
   if(el('district').textContent!==place)el('district').textContent=place;
   el('gear').hidden=car.speed>.05;
   el('start').hidden=started||abs(car.steer)>.0001;
-  const hint=car.reverse?'アクセルで後退':mobile?'アクセルを押して発進':'アクセルで発進';
+  const hint=car.reverse?'アクセルで後退':paradeCourse&&festivalOn?'アクセルを押し続けて打ち上げ':mobile?'アクセルを押して発進':'アクセルで発進';
   if(el('hintText').textContent!==hint)el('hintText').textContent=hint;
 }
 function advance(dt,input){
@@ -183,6 +245,7 @@ function advance(dt,input){
   while(remain>=STEP){
     car.update(STEP,input);
     if(started&&traffic)traffic.update(STEP,car);
+    if(started&&car.festival)car.festival.update(STEP,car,traffic,input);
     timer+=STEP;remain-=STEP;
   }
 }

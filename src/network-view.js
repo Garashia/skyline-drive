@@ -231,6 +231,7 @@ function drawNetworkCanvas(world,p,traffic,w,h,time,dt,camera){
     const [x,y,q,d]=project(t.x,t.y,t.z);
     if(d>1&&d<350)add(d-1.4,()=>paintTraffic(c,t,x,y,q,cos(cam.yaw-t.yaw)<0))
   }
+  if(p.festival)queueFlyingCars(objects,p.festival,c,project);
   objects.sort((a,b)=>b.d-a.d);
   for(const o of objects){c.globalAlpha=clamp(1-(o.d-95)/600,.14,1);o.show()}
   c.globalAlpha=1;

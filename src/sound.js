@@ -1,6 +1,6 @@
 // Synthesized four-stroke engine, tyre noise and road rumble. No audio files.
 class Engine {
-  constructor(){this.enabled=true}
+  constructor(){this.enabled=true;this.voices=new Set()}
   unlock(){
     if(!this.enabled)return;
     try{
@@ -18,7 +18,7 @@ class Engine {
         this.motor=['sawtooth','triangle','sine'].map((wave,k)=>{
           const node=ctx.createOscillator();node.type=wave;return layer(node,330+k*180)
         });
-        const noise=ctx.createBuffer(1,2*ctx.sampleRate,ctx.sampleRate);
+        const noise=this.noise=ctx.createBuffer(1,2*ctx.sampleRate,ctx.sampleRate);
         const data=noise.getChannelData(0);const rnd=randomSource(9981);
         for(let i=0;i<data.length;i++)data[i]=rnd()*2-1;
         this.noises=[640,1940,124].map(f=>{
@@ -29,19 +29,70 @@ class Engine {
       if(this.ctx.state==='suspended')this.ctx.resume().catch(()=>{})
     }catch{this.enabled=false}
   }
+  // All one-shots run through the same master bus as the motor. Each
+  // shell has its own pitch and an attack, body and falling crackle.
+  effect(event,quiet){
+    const {name,kind,value}=event,ctx=this.ctx,t=ctx.currentTime;
+    const note=[392,493.88,587.33][kind];
+    const play=(delay,len,hz,end,volume,noise=false)=>{
+      if(this.voices.size>=45)return;
+      const node=noise?ctx.createBufferSource():ctx.createOscillator();
+      const env=ctx.createGain(),start=t+delay;
+      const gain=volume*(quiet?.46:1);
+      if(noise){
+        node.buffer=this.noise;
+        const filter=ctx.createBiquadFilter();filter.type='bandpass';
+        filter.frequency.setValueAtTime(hz,start);filter.frequency.exponentialRampToValueAtTime(end,start+len);
+        filter.Q.value=.83;
+        node.connect(filter);filter.connect(env)
+      }else{
+        node.type='sine';node.frequency.setValueAtTime(hz,start);
+        node.frequency.exponentialRampToValueAtTime(end,start+len);node.connect(env)
+      }
+      env.gain.setValueAtTime(.0001,start);
+      env.gain.exponentialRampToValueAtTime(gain,start+min(.02,len*.12));
+      env.gain.exponentialRampToValueAtTime(.0001,start+len);
+      env.connect(this.bus);
+      this.voices.add(node);node.onended=()=>{this.voices.delete(node);env.disconnect()};
+      node.start(start);node.stop(start+len+.01)
+    };
+    if(name==='spark'){
+      const base=note*[1,1,1.25,1.5][value];
+      play(0,.38,base,base*1.01,.24);play(.042,.26,base*2,base*2,.093)
+    }else if(name==='lift'){
+      play(0,.31,158,42,.65);play(0,.35,5600,280,.69,true);
+      play(.055,1.03,390,1630,.19);play(.046,1.02,480,3200,.49,true)
+    }else if(name==='bloom'){
+      play(0,.83,123,36,.89*value);play(.016,1.03,1200,89,.93*value,true);
+      play(.1,.87,note*2,note*1.98,.09);
+      for(let k=0;k<5;k++)play(.125+k*.098+.027*sin(k*5),.102,6300,1090,.36-.035*k,true)
+    }else if(name==='boost'){
+      play(0,1.12,72,377,.31);play(0,1.57,320,4600,.56,true)
+    }
+  }
   update(p,paused){
-    if(!this.ctx)return;
+    const show=p.festival,events=show?.events;
+    if(!this.ctx){if(events)events.length=0;return}
     const t=this.ctx.currentTime;
     const set=(node,x,k=.04)=>node.setTargetAtTime(x,t,k);
     set(this.bus.gain,paused||!this.enabled?0:.235);
-    if(paused||!this.enabled)return;
+    if(paused||!this.enabled){
+      if(events)events.length=0;
+      for(const node of this.voices)node.stop();
+      this.voices.clear();return
+    }
+    if(events?.length){
+      for(const event of events)this.effect(event,show.reduced);
+      events.length=0
+    }
     const hz=p.rpm/60,g=p.gas*(p.shift?.35:1);
     this.motor.forEach(({node,freq,gain},j)=>{
       set(node.frequency,[hz*2,hz*3.01,hz*1.002][j]);
       set(freq,90+hz*2+g*470);set(gain,(.042+g*.115)*[1,.73,1.12][j]);
     });
     const s=clamp(p.speed/54,0,1);
-    set(this.noises[0].gain,s*.28);set(this.noises[0].freq,220+s*790);
+    const wind=(show?.air||0)+(show?.draft||0)*.46;
+    set(this.noises[0].gain,s*.28+wind*.23);set(this.noises[0].freq,220+s*790+wind*1490);
     set(this.noises[1].gain,p.skid*.16);set(this.noises[2].gain,p.impact*.94,.013)
   }
 }

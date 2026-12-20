@@ -32,6 +32,12 @@ function cameraPose(state,p,w,h,time,dt,camera){
     if(!reverse)cam.yaw+=clamp(p.r*(camera===0?.095:.17),-.054,.054)*smooth(7,22,v);
     if(p.nav)cam.surface={dir,grade:tilt,y:ground(cam.x,cam.z),
       offset:(cam.x-p.nav.x)*cos(dir)-(cam.z-p.nav.z)*sin(dir)};
+    const show=p.festival;
+    if(show&&!show.reduced){
+      cam.f*=1-.092*show.air-.031*show.draft-.025*show.flash;
+      cam.pitch+=show.air*.009+show.flash*.012;
+    }
+    cam.software=!!state.c;state.currentCamera=cam;
     return cam
 }
 class World {
@@ -71,6 +77,12 @@ class World {
       const mesh=this.paint.get(id),pose=[car.x,(car.y??road.y(car.z))+.01,car.z,car.yaw,atan(car.grade??road.grade(car.z)*cos(car.yaw)),0,car.brake?1:0,0];
       vehicles.push([pose,mesh.fx]);
       g.transform(...pose);g.draw(mesh.body)
+    }
+    if(p.festival)for(const flight of p.festival.flights){
+      const key='air'+flight.paint+flight.type;
+      if(!this.paint.has(key))this.paint.set(key,makeCar(g,flight.paint,flight.type,false,true));
+      const mesh=this.paint.get(key),pose=flightPose(flight);
+      vehicles.push([pose,mesh.fx]);g.transform(...pose);g.draw(mesh.body)
     }
     if(camera===0){
       const pose=[p.x,cy+.01,p.z,p.yaw,rise,p.roll,p.brake,reverse?1:0];

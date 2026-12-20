@@ -1,5 +1,5 @@
 // A hand-built fastback. The body and wheel hubs have separate transforms.
-function makeCar(gpu,paint,type=0,player=false){
+function makeCar(gpu,paint,type=0,player=false,flying=false){
   const m=new Mesh(),fx=new Mesh(),coat=(k,t=0)=>rgb(paint).map((v,i)=>v*k+[.085,.12,.19][i]*t);
   const carbon='#121525',rubber='#080b13',silver='#a2abc2',lamp='#ff1638';
   const box=(...args)=>m.box(...args);
@@ -136,7 +136,12 @@ function makeCar(gpu,paint,type=0,player=false){
     }
   }else{
     for(let x of [-.831,.831])for(let z of [-1.44,1.28])box(x,.34,z,.285,.669,.678,rubber);
-    m.quad([-1.69,.031,-3.36],[1.69,.031,-3.36],[1.69,.031,3.36],[-1.69,.031,3.36],rubber,7,-1,-1,2,2)
+    if(flying){
+      box(0,.156,0,1.59,.07,3.75,'#252d43');
+      for(const z of [-1.44,1.28])box(0,.13,z,1.78,.08,.13,'#55586b');
+      for(const x of [-.55,.55])box(x,.12,-.35,.064,.066,3.29,'#757283')
+    }
+    if(!flying)m.quad([-1.69,.031,-3.36],[1.69,.031,-3.36],[1.69,.031,3.36],[-1.69,.031,3.36],rubber,7,-1,-1,2,2)
   }
   return {body:gpu.upload(m),fx:gpu.upload(fx)}
 }

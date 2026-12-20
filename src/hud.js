@@ -131,6 +131,7 @@ function drawHud(c,w,h,state){
   top.addColorStop(0,'#03081e91');top.addColorStop(.2,'#080c1c00');
   top.addColorStop(.65,'#04091900');top.addColorStop(1,'#050b20a8');
   c.fillStyle=top;c.fillRect(0,0,w,h);
+  if(p.festival&&state.cam)drawFireworks(c,w,h,p,state.cam,camera);
   if(camera===1&&!p.reverse)cockpit(c,w,h,p);
   if(p.autoBrake>.005){
     c.save();c.translate(w*.5,max(76,h*.145));c.scale(scale,scale);

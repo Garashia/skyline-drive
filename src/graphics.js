@@ -148,7 +148,7 @@ class GPU {
       gl.attachShader(p,compile(vs,gl.VERTEX_SHADER));gl.attachShader(p,compile(fs,gl.FRAGMENT_SHADER));
       gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
       gl.useProgram(p);
-      const u={};for(let name of ['view','eye','time','driver','origin','spin','carData','glowSize','relief'])
+      const u={};for(let name of ['view','eye','time','driver','origin','spin','carData','glowSize','relief','festival'])
         u[name]=gl.getUniformLocation(p,name);
       ['noiseMap','atlas','windows','pavementMap','panelMap'].forEach((k,i)=>gl.uniform1i(gl.getUniformLocation(p,k),i));
       return {p,u}
@@ -183,11 +183,14 @@ class GPU {
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(null);
     gl.useProgram(this.sky.p);
+    const festival=pulseColor(car.festival);
+    gl.uniform4f(this.sky.u.festival,Number(paradeCourse),0,0,0);
     gl.uniform4f(this.sky.u.view,w/h,cam.f,cam.yaw,cam.pitch);
     gl.drawArrays(gl.TRIANGLES,0,3);
     gl.enable(gl.DEPTH_TEST);
     gl.useProgram(this.main.p);
     const u=this.main.u;
+    gl.uniform4f(u.festival,Number(paradeCourse),...festival);
     gl.uniform4f(u.view,w/h,cam.f,cam.yaw,cam.pitch);
     gl.uniform3f(u.eye,cam.x,cam.y,cam.z);
     gl.uniform4f(u.driver,car.x,car.z,car.yaw,car.brake);
